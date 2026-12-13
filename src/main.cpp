@@ -6,6 +6,8 @@
 //                 save that run's full planet path, record where the planets are at the end check,
 //                 then restart automatically.
 //   Verify      - like Seed sweep but only records the end-check result for each seed.
+//   Force test  - at the end check, puts the planets on their markers (plus a test offset) and holds them there,
+//                 then records whether the game runs the fake crash (FAIL) or not (PASS). Tests the end-check model.
 //
 // Files go to the mod's save folder (geode/mods/memleak.logger/):
 //   memleak_<t>.csv, memleak_<t>_follow.csv   (Log only)
@@ -25,7 +27,7 @@ using namespace geode::prelude;
 
 namespace {
     // ---------------------------------------------------------------- settings
-    enum class Mode { Log, Sweep, Verify };
+    enum class Mode { Log, Sweep, Verify, Force };
     Mode g_mode = Mode::Log;
     int g_turbo = 1;
     bool g_autoRestart = true;
@@ -48,9 +50,26 @@ namespace {
         return out;
     }
 
+    // Force test cases: "off X Y" = put every planet on its marker + (X,Y) at the end check and hold it there;
+    // "kick P T" = put every planet exactly on its marker, then push planet P 5 units right T ticks after the gate.
+    struct ForceTest { bool kick = false; double x = 0, y = 0; int planet = 0, tick = 0; std::string text; };
+    std::vector<ForceTest> g_forceTests;
+    std::vector<ForceTest> parseForceTests(std::string const& s) {
+        std::vector<ForceTest> out;
+        std::stringstream ss(s); std::string part;
+        while (std::getline(ss, part, ';')) {
+            std::stringstream ps(part); std::string w; ps >> w;
+            ForceTest t; t.text = part;
+            while (!t.text.empty() && t.text.front() == ' ') t.text.erase(0, 1);
+            if (w == "off") { if (ps >> t.x >> t.y) out.push_back(t); }
+            else if (w == "kick") { t.kick = true; if (ps >> t.planet >> t.tick) out.push_back(t); }
+        }
+        return out;
+    }
+
     void readSettings() {
         auto m = Mod::get()->getSettingValue<std::string>("mode");
-        g_mode = m == "Seed sweep" ? Mode::Sweep : (m == "Verify" ? Mode::Verify : Mode::Log);
+        g_mode = m == "Seed sweep" ? Mode::Sweep : (m == "Verify" ? Mode::Verify : (m == "Force test" ? Mode::Force : Mode::Log));
         g_turbo = (int)Mod::get()->getSettingValue<int64_t>("turbo");
         if (g_turbo < 1) g_turbo = 1;
         if (g_turbo > 30) g_turbo = 30;
@@ -65,6 +84,8 @@ namespace {
         }
         g_seeds = parseSeeds(s);
         g_seedKey = fmt::format("next-{}", std::hash<std::string>{}(s));
+        g_forceTests = parseForceTests(Mod::get()->getSettingValue<std::string>("force-tests"));
+        if (g_mode == Mode::Force) g_seedKey = fmt::format("force-{}", std::hash<std::string>{}(Mod::get()->getSettingValue<std::string>("force-tests")));
         if (g_restartList) {
             Mod::get()->setSavedValue<int>(g_seedKey, 0);
             (void)Mod::get()->setSettingValue<bool>("restart-list", false);
@@ -259,7 +280,7 @@ namespace {
     }
 
     void seedTestStep(GJBaseGameLayer* l, float dt, int flags) {
-        if (g_mode == Mode::Log) return;
+        if (g_mode == Mode::Log || g_mode == Mode::Force) return;
         float px = playerX(l);
 
         // 1. Before the planets start, set the planet seed.
@@ -325,6 +346,92 @@ namespace {
         // 4. A little after the check, restart for the next seed.
         if (g_recorded && g_autoRestart && !g_lastPass && px >= GATE_X + 60.f) queueRestart();
     }
+    // ---------------------------------------------------------------- force test
+    const int PAIR[3] = {0, 2, 1};      // planet 397 -> marker 421, 400 -> 431, 403 -> 428
+    int g_ftIndex = -1;                  // which test this run is doing
+    bool g_ftStarted = false, g_ftHolding = false, g_ftDone = false, g_ftKicked = false;
+    long long g_ftAfter = 0;             // physics steps since the gate
+    float g_ftMinWarp = 1.f;
+    long long g_ftWarpTick = -1;
+    std::string g_ftLog;
+
+    void resetForceState() {
+        g_ftIndex = -1; g_ftStarted = g_ftHolding = g_ftDone = g_ftKicked = false;
+        g_ftAfter = 0; g_ftMinWarp = 1.f; g_ftWarpTick = -1; g_ftLog.clear();
+    }
+
+    void movePlanet(GJBaseGameLayer* l, int i, double dx, double dy) {
+        if (!g_planet[i]) return;
+        auto arr = CCArray::create();
+        arr->addObject(g_planet[i]);
+        l->moveObjects(arr, dx, dy, false);
+    }
+
+    void finishForce(GJBaseGameLayer* l, char const* result) {
+        if (g_ftDone || g_ftIndex < 0) return;
+        g_ftDone = true;
+        auto const& t = g_forceTests[g_ftIndex];
+        auto path = saveFile("force_results.csv");
+        auto old = geode::utils::file::readString(path);
+        std::string s = old.isOk() ? old.unwrap() : std::string();
+        if (s.empty()) s = "index,test,result,ticks_after_gate,min_timewarp,timewarp_tick,unix_time\n";
+        s += fmt::format("{},{},{},{},{:.4g},{},{}\n", g_ftIndex, t.text, result, g_ftAfter, g_ftMinWarp, g_ftWarpTick,
+                         (long long)std::time(nullptr));
+        (void)geode::utils::file::writeString(path, s);
+        (void)geode::utils::file::writeString(saveFile(fmt::format("force_{}.csv", g_ftIndex)), g_ftLog);
+        Notification::create(fmt::format("MemLeak Lab: test '{}' -> {}", t.text, result),
+                             std::string(result) == "PASS" ? NotificationIcon::Success : NotificationIcon::Warning, 4.f)->show();
+        if (g_autoRestart) queueRestart();
+    }
+
+    void forceStep(GJBaseGameLayer* l) {
+        if (g_mode != Mode::Force || g_ftDone) return;
+        float px = playerX(l);
+        if (!g_ftStarted && px >= INJECT_X && px < 32000.f) {
+            g_ftStarted = true;
+            int next = Mod::get()->getSavedValue<int>(g_seedKey, 0);
+            if (next >= (int)g_forceTests.size()) {
+                Notification::create("MemLeak Lab: all force tests done", NotificationIcon::Success)->show();
+                g_ftDone = true;
+                return;
+            }
+            g_ftIndex = next;
+            Mod::get()->setSavedValue<int>(g_seedKey, next + 1);
+            Notification::create(fmt::format("MemLeak Lab: force test {}/{}: {}", next + 1, (int)g_forceTests.size(),
+                                             g_forceTests[next].text), NotificationIcon::Info)->show();
+            g_ftLog = "after,player_x,timewarp,x397,y397,x400,y400,x403,y403,mx421,my421,mx428,my428,mx431,my431,gx_a,gy_a,gx_b,gy_b\n";
+        }
+        if (g_ftIndex < 0) return;
+        auto const& t = g_forceTests[g_ftIndex];
+        // At the end check: put each planet on its marker (+ offset) and stop the orbit pull on it.
+        if (!g_ftHolding && px >= GATE_X) {
+            g_ftHolding = true;
+            for (int i = 0; i < 3; i++) {
+                auto m = g_marker[PAIR[i]];
+                if (!g_planet[i] || !m) continue;
+                double ox = t.kick ? 0 : t.x, oy = t.kick ? 0 : t.y;
+                movePlanet(l, i, m->m_positionX + ox - g_planet[i]->m_positionX, m->m_positionY + oy - g_planet[i]->m_positionY);
+            }
+        }
+        if (!g_ftHolding) return;
+        g_ftAfter++;
+        if (t.kick && !g_ftKicked && g_ftAfter >= t.tick) {
+            g_ftKicked = true;
+            for (int i = 0; i < 3; i++) if (PG[i] == t.planet) movePlanet(l, i, 5.0, 0.0);
+        }
+        float warp = l->m_gameState.m_timeWarp;
+        if (warp < g_ftMinWarp - 1e-4f) { g_ftMinWarp = warp; if (g_ftWarpTick < 0) g_ftWarpTick = g_ftAfter; }
+        if (g_ftAfter <= 200) {
+            g_ftLog += fmt::format("{},{:.9g},{:.4g}", g_ftAfter, px, warp);
+            for (int i = 0; i < 3; i++) g_ftLog += g_planet[i] ? fmt::format(",{:.17g},{:.17g}", g_planet[i]->m_positionX, g_planet[i]->m_positionY) : std::string(",,");
+            for (int i = 0; i < 3; i++) g_ftLog += g_marker[i] ? fmt::format(",{:.17g},{:.17g}", g_marker[i]->m_positionX, g_marker[i]->m_positionY) : std::string(",,");
+            for (int i = 0; i < 2; i++) g_ftLog += g_gate[i] ? fmt::format(",{:.17g},{:.17g}", g_gate[i]->m_positionX, g_gate[i]->m_positionY) : std::string(",,");
+            g_ftLog += '\n';
+        }
+        // The fake crash slows time down. No slowdown well after the last check = pass.
+        if (g_ftWarpTick >= 0 && g_ftAfter >= g_ftWarpTick + 30) finishForce(l, "FAIL");
+        else if (g_ftWarpTick < 0 && g_ftAfter >= 300) finishForce(l, "PASS");
+    }
 }
 
 class $modify(MLPlayLayer, PlayLayer) {
@@ -350,6 +457,7 @@ class $modify(MLPlayLayer, PlayLayer) {
         g_active = true; g_announced = false;
         g_tick = 0; g_time = 0.0; g_call = 0;
         resetRunState();
+        resetForceState();
         findObjects(this);
         flushLogs();
         return true;
@@ -360,6 +468,7 @@ class $modify(MLPlayLayer, PlayLayer) {
         if (!g_active) return;
         readSettings();
         resetRunState();
+        resetForceState();
         findObjects(this);
         if (g_mode == Mode::Log) { writeTickRow(this, g_buf, "reset", 0.f, 0); flushLogs(); }
     }
@@ -403,7 +512,7 @@ class $modify(MLLayer, GJBaseGameLayer) {
         if (foundCount() < 6 && (g_tick % 60) == 1) findObjects(this);
         if (!g_announced && (foundCount() == 6 || g_tick >= 1200)) {
             int f = foundCount();
-            char const* m = g_mode == Mode::Log ? "Log only" : (g_mode == Mode::Sweep ? "Seed sweep" : "Verify");
+            char const* m = g_mode == Mode::Log ? "Log only" : (g_mode == Mode::Sweep ? "Seed sweep" : (g_mode == Mode::Force ? "Force test" : "Verify"));
             Notification::create(fmt::format("MemLeak Lab ({}): {}/6 objects found", m, f),
                                  f == 6 ? NotificationIcon::Success : NotificationIcon::Warning)->show();
             g_announced = true;
@@ -414,9 +523,12 @@ class $modify(MLLayer, GJBaseGameLayer) {
             if (++g_rows >= 2000) flushLogs();
         }
         seedTestStep(this, dt, flags);
+        forceStep(this);
     }
 
     void processAdvancedFollowAction(AdvancedFollowInstance& instance, bool started, float dt) {
+        if (g_active && g_mode == Mode::Force && g_ftHolding &&
+            (instance.m_group == 397 || instance.m_group == 400 || instance.m_group == 403)) return;
         bool log = g_active && g_mode == Mode::Log && PlayLayer::get() &&
                    (instance.m_group == 397 || instance.m_group == 400 || instance.m_group == 403) && inPlanetArea(this);
         long long id = 0;
