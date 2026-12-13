@@ -436,7 +436,7 @@ class $modify(MLLayer, GJBaseGameLayer) {
                 float fs[] = {t->m_acceleration, t->m_accelerationVariance, t->m_maxSpeed, t->m_maxSpeedVariance, t->m_startSpeed,
                               t->m_startSpeedVariance, t->m_startDirection, t->m_startDirectionVariance};
                 for (float f : fs) g_tbuf += fmt::format(",{:.9g}", f);
-                g_tbuf += fmt::format(",{},{},{:.9g},{:.9g},{},{},{},{:.9g},{:.9g},{:.9g},{},{:.9g},{},{:.9g}",
+                g_tbuf += fmt::format(",{},{},{:.9g},{:.9g},{},{},{:.9g},{:.9g},{},{:.9g},{:.9g},{},{:.9g},{},{:.9g}",
                     t->m_startSpeedReference, t->m_startDirectionReference, t->m_delay, t->m_delayVariance,
                     t->m_xOnly ? 1 : 0, t->m_yOnly ? 1 : 0, t->m_maxRange, t->m_maxRangeVariance, t->m_maxRangeReference,
                     t->m_steerForce, t->m_steerForceVariance, t->m_steerForceLowEnabled ? 1 : 0, t->m_steerForceLow,
