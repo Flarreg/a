@@ -25,6 +25,7 @@ jobs:
         uses: geode-sdk/build-geode-mod@main
         with:
           combine: true
+          bindings-ref: 262722335fa38846bd3df71ea6cad2d615534b6e
 
   package:
     name: Package builds
