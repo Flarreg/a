@@ -35,6 +35,8 @@ namespace {
     std::vector<int> g_seeds;
     std::string g_seedKey;
     bool g_restartList = false;
+    bool g_blockCrash = false;
+    long long g_warpResets = 0;
 
     std::vector<int> parseSeeds(std::string const& s) {
         std::vector<int> out;
@@ -76,6 +78,7 @@ namespace {
         g_autoRestart = Mod::get()->getSettingValue<bool>("auto-restart");
         g_noclip = Mod::get()->getSettingValue<bool>("noclip");
         g_restartList = Mod::get()->getSettingValue<bool>("restart-list");
+        g_blockCrash = Mod::get()->getSettingValue<bool>("block-fake-crash");
         auto s = Mod::get()->getSettingValue<std::string>("seeds");
         if (s == "file") {
             auto path = Mod::get()->getSaveDir(); path /= "seeds.txt";
@@ -221,12 +224,13 @@ namespace {
             if (g_marker[i]) b += fmt::format(",{:.17g},{:.17g}", g_marker[i]->m_positionX, g_marker[i]->m_positionY); else b += ",,";
         }
         for (int i = 0; i < 2; i++) addPos(b, g_gate[i]);
+        b += fmt::format(",{:.6g},{}", l->m_gameState.m_timeWarp, g_warpResets);
         b += '\n';
     }
     std::string tickHeader() {
         return "tag,tick,run_tick,time,dt,flags,player_x,player_y,cam_x,cam_y,i574,i629,i628,i2003,sec_l,sec_r,sec_b,sec_t,"
                "i415,i407,i421,i428,i431,i567,i553,i588,i597,i1108,i1110,n_follow" + planetHeader() +
-               ",mx421,my421,mpx421,mpy421,mx428,my428,mpx428,mpy428,mx431,my431,mpx431,mpy431,gx_a,gy_a,gx_b,gy_b\n";
+               ",mx421,my421,mpx421,mpy421,mx428,my428,mpx428,mpy428,mx431,my431,mpx431,mpy431,gx_a,gy_a,gx_b,gy_b,warp,warp_resets\n";
     }
 
     // ---------------------------------------------------------------- per-run seed test state
@@ -458,6 +462,7 @@ class $modify(MLPlayLayer, PlayLayer) {
         g_tick = 0; g_time = 0.0; g_call = 0;
         resetRunState();
         resetForceState();
+        g_warpResets = 0;
         findObjects(this);
         flushLogs();
         return true;
@@ -509,6 +514,11 @@ class $modify(MLLayer, GJBaseGameLayer) {
         bool isHalfTick = false, isLastTick = false;
         if (!g_active || !PlayLayer::get()) return;
         g_tick++; g_runTick++; g_time += dt;
+        // Block the fake crash's slow-motion so the planets keep moving at normal speed after a failed check.
+        if (g_blockCrash && inPlanetArea(this) && m_gameState.m_timeWarp != 1.f) {
+            m_gameState.m_timeWarp = 1.f;
+            g_warpResets++;
+        }
         if (foundCount() < 6 && (g_tick % 60) == 1) findObjects(this);
         if (!g_announced && (foundCount() == 6 || g_tick >= 1200)) {
             int f = foundCount();

@@ -8,7 +8,7 @@
 	},
 	"id": "memleak.logger",
 	"name": "MemLeak Lab",
-	"version": "v3.3.0",
+	"version": "v3.4.0",
 	"developer": "memleak",
 	"description": "Logs MEMORY LEAK's planet physics and tests planet seeds automatically.",
 	"settings": {
@@ -55,6 +55,12 @@
 			"name": "Built-in noclip",
 			"description": "Ignore deaths so the level always reaches the planets.",
 			"default": true
+		},
+		"block-fake-crash": {
+			"type": "bool",
+			"name": "Block fake-crash slowdown",
+			"description": "Undo the fake crash's slow-motion so the planets keep moving at normal speed after the end check. Use with Log only to record the planets' real motion after the gate.",
+			"default": false
 		},
 		"restart-list": {
 			"type": "bool",
