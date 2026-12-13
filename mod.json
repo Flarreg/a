@@ -1,0 +1,14 @@
+{
+	"geode": "6.1.0",
+	"gd": {
+		"win": "2.2091",
+		"android": "2.2091",
+		"mac": "2.2091",
+		"ios": "2.2091"
+	},
+	"id": "memleak.logger",
+	"name": "MemLeak Logger",
+	"version": "v1.1.0",
+	"developer": "memleak",
+	"description": "Logs MEMORY LEAK's planet seed, code items and planet positions every physics tick to a CSV."
+}
