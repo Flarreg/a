@@ -1,4 +1,4 @@
-// MemLeak Lab v3.2 (Geode 6.1.0, GD 2.2091) for the level MEMORY LEAK (GDC2 version).
+// MemLeak Lab v3.2-2074 (Geode 4.10.2, GD 2.2074) for the level MEMORY LEAK (GDC2 version).
 //
 // Modes (Geode mod settings):
 //   Log only    - one run, full per-tick log + every Advanced Follow step (before/after) of the planets.
@@ -117,10 +117,10 @@ namespace {
     }
 
     // ---------------------------------------------------------------- output
-    asp::fs::Path saveFile(std::string const& name) { auto p = Mod::get()->getSaveDir(); p /= name; return p; }
+    std::filesystem::path saveFile(std::string const& name) { auto p = Mod::get()->getSaveDir(); p /= name; return p; }
 
     std::string g_buf, g_fbuf, g_traj, g_mbuf, g_tbuf;
-    asp::fs::Path g_path, g_fpath, g_trajPath, g_mpath, g_tpath;
+    std::filesystem::path g_path, g_fpath, g_trajPath, g_mpath, g_tpath;
     char const* g_phase = "other";       // which game step is running (for the moves log)
     std::vector<void*> g_dumpedTriggers;
     bool g_active = false, g_announced = false;
@@ -165,8 +165,8 @@ namespace {
             else b += ",,,,,";
             auto ph = physicsFor(l, i);
             if (ph) b += fmt::format(",{:.9g},{:.9g},{:.9g},{:.9g},{},{},{}",
-                                     ph->m_velocity.x, ph->m_velocity.y, ph->m_direction.x, ph->m_direction.y,
-                                     ph->m_lastUpdateStep, ph->m_exclusiveStep, ph->m_gameObject ? ph->m_gameObject->m_uniqueID : -1);
+                                     ph->m_unkPoint1.x, ph->m_unkPoint1.y, ph->m_unkPoint2.x, ph->m_unkPoint2.y,
+                                     ph->m_unkInt1, ph->m_unkInt2, ph->m_gameObject ? ph->m_gameObject->m_uniqueID : -1);
             else b += ",,,,,,,";
             if (g_planet[i]) b += fmt::format(",{}{}{}{}", g_planet[i]->m_isDisabled ? 1 : 0, g_planet[i]->m_isDisabled2 ? 1 : 0,
                                               g_planet[i]->m_isActivated ? 1 : 0, g_planet[i]->m_isHide ? 1 : 0);
@@ -328,8 +328,8 @@ namespace {
 }
 
 class $modify(MLPlayLayer, PlayLayer) {
-    bool init(GJGameLevel* level, bool dontCreateObjects) {
-        if (!PlayLayer::init(level, dontCreateObjects)) return false;
+    bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
+        if (!PlayLayer::init(level, useReplay, dontCreateObjects)) return false;
         readSettings();
         auto stamp = (long long)std::time(nullptr);
         g_buf = tickHeader();
@@ -395,8 +395,9 @@ class $modify(MLLayer, GJBaseGameLayer) {
         }
     }
 
-    void processCommands(float dt, bool isHalfTick, bool isLastTick) {
-        GJBaseGameLayer::processCommands(dt, isHalfTick, isLastTick);
+    void processCommands(float dt) {
+        GJBaseGameLayer::processCommands(dt);
+        bool isHalfTick = false, isLastTick = false;
         if (!g_active || !PlayLayer::get()) return;
         g_tick++; g_runTick++; g_time += dt;
         if (foundCount() < 6 && (g_tick % 60) == 1) findObjects(this);
