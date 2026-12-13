@@ -26,6 +26,7 @@ jobs:
         with:
           combine: true
           bindings-ref: 178796ab4fcbeb85001abc6c5c06dcf1e02e1029
+          configure-args: -DSKIP_BUILDING_CODEGEN=OFF
 
   package:
     name: Package builds
