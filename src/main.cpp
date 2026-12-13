@@ -515,7 +515,7 @@ class $modify(MLLayer, GJBaseGameLayer) {
         if (!g_active || !PlayLayer::get()) return;
         g_tick++; g_runTick++; g_time += dt;
         // Block the fake crash's slow-motion so the planets keep moving at normal speed after a failed check.
-        if (g_blockCrash && inPlanetArea(this) && m_gameState.m_timeWarp != 1.f) {
+        if (g_blockCrash && g_mode != Mode::Force && inPlanetArea(this) && m_gameState.m_timeWarp != 1.f) {
             m_gameState.m_timeWarp = 1.f;
             g_warpResets++;
         }
