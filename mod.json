@@ -7,8 +7,53 @@
 		"ios": "2.2091"
 	},
 	"id": "memleak.logger",
-	"name": "MemLeak Logger",
-	"version": "v1.1.0",
+	"name": "MemLeak Lab",
+	"version": "v3.2.0",
 	"developer": "memleak",
-	"description": "Logs MEMORY LEAK's planet seed, code items and planet positions every physics tick to a CSV."
+	"description": "Logs MEMORY LEAK's planet physics and tests planet seeds automatically.",
+	"settings": {
+		"mode": {
+			"type": "string",
+			"name": "Mode",
+			"description": "Log only: record one normal run in full detail. Seed sweep: test each seed in the Seeds list and save its full planet path. Verify: test each seed and only record whether the planets land.",
+			"default": "Log only",
+			"one-of": [
+				"Log only",
+				"Seed sweep",
+				"Verify"
+			]
+		},
+		"seeds": {
+			"type": "string",
+			"name": "Seeds",
+			"description": "Comma-separated planet seeds to test in Seed sweep / Verify mode. Write file to read seeds.txt from the mod's save folder instead.",
+			"default": "80085,1,2,3,123456,8388608,16777215,4660,11259375,2097152,5000000,12345678,6666666,9999999,314159,271828,80085"
+		},
+		"turbo": {
+			"type": "int",
+			"name": "Turbo",
+			"description": "Physics updates per frame (1 = normal speed). Higher runs the level faster. Does not change the physics.",
+			"default": 1,
+			"min": 1,
+			"max": 30
+		},
+		"auto-restart": {
+			"type": "bool",
+			"name": "Auto restart",
+			"description": "In Seed sweep / Verify mode, restart the level automatically after each planet check.",
+			"default": true
+		},
+		"noclip": {
+			"type": "bool",
+			"name": "Built-in noclip",
+			"description": "Ignore deaths so the level always reaches the planets.",
+			"default": true
+		},
+		"restart-list": {
+			"type": "bool",
+			"name": "Restart seed list",
+			"description": "Turn on to start the Seeds list from the first seed again (turns itself off).",
+			"default": false
+		}
+	}
 }
