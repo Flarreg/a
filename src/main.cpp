@@ -33,19 +33,28 @@ namespace {
     bool g_autoRestart = true;
     bool g_noclip = true;
     // Auto test: practice checkpoints + forced deaths at set x positions, so nobody has to play.
-    bool g_auto = false, g_allowDeath = false;
+    bool g_auto = false, g_allowDeath = false, g_autoWarned = false, g_autoOff = false;
     struct AutoStep { bool die; float x; };
     std::vector<AutoStep> g_autoSteps; size_t g_autoIdx = 0;
+    int g_autoBad = 0;   // how many Auto steps could not be read
+    // "cp X" / "die X", separated by ';' or ','. Anything else is skipped and counted in g_autoBad.
     std::vector<AutoStep> parseAutoSteps(std::string const& s) {
-        std::vector<AutoStep> out; std::string tok;
+        std::vector<AutoStep> out; std::string tok; g_autoBad = 0;
         for (size_t i = 0; i <= s.size(); i++) {
             char c = i < s.size() ? s[i] : ';';
-            if (c == ';' || c == ',') {
-                auto a = tok.find_first_not_of(" \t"); tok = a == std::string::npos ? "" : tok.substr(a);
-                if (tok.rfind("cp", 0) == 0) out.push_back({false, (float)std::atof(tok.c_str() + 2)});
-                else if (tok.rfind("die", 0) == 0) out.push_back({true, (float)std::atof(tok.c_str() + 3)});
-                tok.clear();
-            } else tok += c;
+            if (c != ';' && c != ',') { tok += c; continue; }
+            auto a = tok.find_first_not_of(" \t"), b = tok.find_last_not_of(" \t");
+            tok = a == std::string::npos ? "" : tok.substr(a, b - a + 1);
+            if (!tok.empty()) {
+                bool die = tok.rfind("die", 0) == 0, cp = tok.rfind("cp", 0) == 0;
+                char const* num = tok.c_str() + (die ? 3 : 2);
+                char* end = nullptr;
+                double x = (die || cp) ? std::strtod(num, &end) : 0.0;
+                bool ok = (die || cp) && end != num && x > 0.0;
+                if (ok) { while (*end == ' ' || *end == '\t') end++; ok = *end == 0; }
+                if (ok) out.push_back({die, (float)x}); else g_autoBad++;
+            }
+            tok.clear();
         }
         return out;
     }
@@ -482,7 +491,7 @@ class $modify(MLPlayLayer, PlayLayer) {
         resetRunState();
         resetForceState();
         g_warpResets = 0;
-        g_autoIdx = 0;
+        g_autoIdx = 0; g_autoWarned = false; g_autoOff = false;
         findObjects(this);
         flushLogs();
         return true;
@@ -553,10 +562,24 @@ class $modify(MLLayer, GJBaseGameLayer) {
         }
         seedTestStep(this, dt, flags);
         forceStep(this);
-        if (g_auto) {
+        // Auto test only acts in MEMORY LEAK (all 6 planet/marker objects found), never in other levels.
+        // If they still aren't found when the first step is due, it switches itself off for this attempt
+        // rather than firing steps late at the wrong place.
+        if (g_auto && !g_autoOff && foundCount() < 6 && g_autoIdx == 0 && !g_autoSteps.empty() &&
+            playerX(this) >= g_autoSteps[0].x) {
+            g_autoOff = true;
+            Notification::create("Auto test: this doesn't look like MEMORY LEAK, so it did nothing", NotificationIcon::Warning, 4.f)->show();
+        }
+        if (g_auto && !g_autoOff && foundCount() == 6) {
             auto pl = PlayLayer::get();
+            if (!g_autoWarned) {
+                g_autoWarned = true;
+                if (g_autoBad > 0)
+                    Notification::create(fmt::format("Auto test: {} step(s) in Auto steps could not be read and were skipped", g_autoBad),
+                                         NotificationIcon::Warning, 4.f)->show();
+            }
             if (pl && !pl->m_isPracticeMode) pl->togglePracticeMode(true);
-            if (pl && g_autoIdx < g_autoSteps.size() && playerX(this) >= g_autoSteps[g_autoIdx].x) {
+            if (pl && pl->m_player1 && !pl->m_player1->m_isDead && g_autoIdx < g_autoSteps.size() && playerX(this) >= g_autoSteps[g_autoIdx].x) {
                 auto st = g_autoSteps[g_autoIdx++];
                 if (st.die) {
                     Notification::create(fmt::format("Auto test: death at x {:.0f}", playerX(this)), NotificationIcon::Info, 1.5f)->show();

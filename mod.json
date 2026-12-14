@@ -8,7 +8,7 @@
 	},
 	"id": "memleak.logger",
 	"name": "MemLeak Lab",
-	"version": "v3.5.0",
+	"version": "v3.6.0",
 	"developer": "memleak",
 	"description": "Logs MEMORY LEAK's planet physics and tests planet seeds automatically.",
 	"settings": {
@@ -27,7 +27,7 @@
 		"auto-test": {
 			"type": "bool",
 			"name": "Auto test (no playing needed)",
-			"description": "Turns on practice mode, noclip and Log only, then places checkpoints and dies by itself at the x positions in Auto steps. Don't touch anything; just let it run to the end of the level.",
+			"description": "Only in MEMORY LEAK: turns on practice mode, noclip and Log only, then places checkpoints and dies by itself at the x positions in Auto steps. Other levels are not affected. Don't touch anything; let it run to the end of the level, then turn this off.",
 			"default": false
 		},
 		"auto-steps": {
