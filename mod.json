@@ -8,9 +8,9 @@
 	},
 	"id": "memleak.logger",
 	"name": "MemLeak Lab",
-	"version": "v3.4.0",
+	"version": "v3.5.0",
 	"developer": "memleak",
-	"description": "Logs MEMORY LEAK's planet physics and tests planet seeds automatically.",
+	"description": "Logs the MEMORY LEAK planet section and records the game setup (OS, CPU, settings, loaded modules). Just install and play the level once.",
 	"settings": {
 		"mode": {
 			"type": "string",
@@ -48,7 +48,7 @@
 			"type": "bool",
 			"name": "Auto restart",
 			"description": "In Seed sweep / Verify mode, restart the level automatically after each planet check.",
-			"default": true
+			"default": false
 		},
 		"noclip": {
 			"type": "bool",

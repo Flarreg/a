@@ -1,4 +1,4 @@
-// MemLeak Lab v3.4 (Geode 6.1.0, GD 2.2091) for the level MEMORY LEAK (GDC2 version).
+// MemLeak Lab v3.5-verifier (Geode 6.1.0, GD 2.2091) for the level MEMORY LEAK (GDC2 version).
 //
 // Modes (Geode mod settings):
 //   Log only    - one run, full per-tick log + every Advanced Follow step (before/after) of the planets.
@@ -22,6 +22,13 @@
 #include <vector>
 #include <sstream>
 #include <algorithm>
+#ifdef GEODE_IS_WINDOWS
+#define PSAPI_VERSION 2
+#include <windows.h>
+#include <psapi.h>
+#include <intrin.h>
+#include <float.h>
+#endif
 
 using namespace geode::prelude;
 
@@ -225,12 +232,17 @@ namespace {
         }
         for (int i = 0; i < 2; i++) addPos(b, g_gate[i]);
         b += fmt::format(",{:.6g},{}", l->m_gameState.m_timeWarp, g_warpResets);
+#ifdef GEODE_IS_WINDOWS
+        b += fmt::format(",{:x}", (unsigned)_mm_getcsr());
+#else
+        b += ",";
+#endif
         b += '\n';
     }
     std::string tickHeader() {
         return "tag,tick,run_tick,time,dt,flags,player_x,player_y,cam_x,cam_y,i574,i629,i628,i2003,sec_l,sec_r,sec_b,sec_t,"
                "i415,i407,i421,i428,i431,i567,i553,i588,i597,i1108,i1110,n_follow" + planetHeader() +
-               ",mx421,my421,mpx421,mpy421,mx428,my428,mpx428,mpy428,mx431,my431,mpx431,mpy431,gx_a,gy_a,gx_b,gy_b,warp,warp_resets\n";
+               ",mx421,my421,mpx421,mpy421,mx428,my428,mpx428,mpy428,mx431,my431,mpx431,mpy431,gx_a,gy_a,gx_b,gy_b,warp,warp_resets,mxcsr\n";
     }
 
     // ---------------------------------------------------------------- per-run seed test state
@@ -438,11 +450,56 @@ namespace {
     }
 }
 
+namespace {
+    bool g_setupWritten = false, g_finished = false;
+    long long g_stamp = 0;
+
+    void writeSetup(PlayLayer* pl) {
+        std::string s = "MemLeak Lab setup report\n";
+        s += fmt::format("gd_version={}\ngeode_version={}\n", Loader::get()->getGameVersion(), Loader::get()->getVersion().toVString());
+        s += fmt::format("level_name={}\nlevel_id={}\n", std::string(pl->m_level->m_levelName), (int)pl->m_level->m_levelID);
+        auto ws = CCDirector::get()->getWinSize();
+        s += fmt::format("win_size={}x{}\n", ws.width, ws.height);
+        if (auto v = CCDirector::get()->getOpenGLView()) { auto fs = v->getFrameSize(); s += fmt::format("frame_size={}x{}\n", fs.width, fs.height); }
+        s += fmt::format("animation_interval={} (fps cap {:.1f})\n", CCDirector::get()->getAnimationInterval(), 1.0 / CCDirector::get()->getAnimationInterval());
+        s += "game_variables_on=";
+        for (int i = 1; i <= 250; i++) { auto key = fmt::format("{:04}", i); if (GameManager::get()->getGameVariable(key.c_str())) s += key + " "; }
+        s += "\nmods=\n";
+        for (auto m : Loader::get()->getAllMods()) s += fmt::format("  {} {} enabled={}\n", m->getID(), m->getVersion().toVString(), m->isEnabled());
+#ifdef GEODE_IS_WINDOWS
+        {
+            using RtlGetVersionFn = LONG(WINAPI*)(PRTL_OSVERSIONINFOW);
+            RTL_OSVERSIONINFOW vi{}; vi.dwOSVersionInfoSize = sizeof(vi);
+            if (auto f = (RtlGetVersionFn)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion")) f(&vi);
+            s += fmt::format("windows={}.{}.{}\n", vi.dwMajorVersion, vi.dwMinorVersion, vi.dwBuildNumber);
+            s += fmt::format("wine={}\n", GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") ? "yes" : "no");
+            int r[4]; char brand[49] = {0};
+            __cpuid(r, 0x80000000);
+            if ((unsigned)r[0] >= 0x80000004) { for (int k = 0; k < 3; k++) { __cpuid(r, 0x80000002 + k); memcpy(brand + 16 * k, r, 16); } }
+            __cpuid(r, 1); bool fma = (r[2] >> 12) & 1, avx = (r[2] >> 28) & 1;
+            __cpuidex(r, 7, 0); bool avx2 = (r[1] >> 5) & 1;
+            s += fmt::format("cpu={}\ncpu_fma={} cpu_avx={} cpu_avx2={}\n", brand, fma, avx, avx2);
+            s += fmt::format("mxcsr={:x} x87_cw={:x}\n", (unsigned)_mm_getcsr(), (unsigned)_control87(0, 0));
+            HMODULE mods[1024]; DWORD need = 0;
+            if (EnumProcessModules(GetCurrentProcess(), mods, sizeof(mods), &need)) {
+                s += "loaded_dlls=\n";
+                for (DWORD k = 0; k < need / sizeof(HMODULE) && k < 1024; k++) {
+                    char name[MAX_PATH] = {0};
+                    if (GetModuleBaseNameA(GetCurrentProcess(), mods[k], name, MAX_PATH)) s += fmt::format("  {}\n", name);
+                }
+            }
+        }
+#endif
+        (void)geode::utils::file::writeString(saveFile(fmt::format("setup_{}.txt", g_stamp)), s);
+    }
+}
+
 class $modify(MLPlayLayer, PlayLayer) {
     bool init(GJGameLevel* level, bool dontCreateObjects) {
         if (!PlayLayer::init(level, dontCreateObjects)) return false;
         readSettings();
         auto stamp = (long long)std::time(nullptr);
+        g_stamp = stamp; g_finished = false;
         g_buf = tickHeader();
         g_fbuf = "call,tick,run_tick,phase,started,dt,group,objectKey,otherKey,controlId,unk,finished,doStart,startedFlag,processed" +
                  planetHeader() + "\n";
@@ -465,6 +522,7 @@ class $modify(MLPlayLayer, PlayLayer) {
         g_warpResets = 0;
         findObjects(this);
         flushLogs();
+        writeSetup(this);
         return true;
     }
 
@@ -533,6 +591,14 @@ class $modify(MLLayer, GJBaseGameLayer) {
         }
         seedTestStep(this, dt, flags);
         forceStep(this);
+        if (g_mode == Mode::Log && !g_finished && playerX(this) > 36500.f) {
+            g_finished = true;
+            flushLogs();
+            if (auto pl = PlayLayer::get()) writeSetup(pl);
+            Notification::create(fmt::format("MemLeak Lab: done! Send memleak_{}*.csv and setup_{}.txt from the folder that opened", g_stamp, g_stamp),
+                                 NotificationIcon::Success, 15.f)->show();
+            (void)geode::utils::file::openFolder(Mod::get()->getSaveDir());
+        }
     }
 
     void processAdvancedFollowAction(AdvancedFollowInstance& instance, bool started, float dt) {

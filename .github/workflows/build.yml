@@ -50,7 +50,7 @@ jobs:
       - name: Publish as a release (public download)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: lab-2091
-          name: MemLeak Lab for GD 2.2091 (latest)
+          tag_name: lab-verifier
+          name: MemLeak Lab - verifier edition
           files: ${{ steps.build.outputs.build-output }}/*.geode
-          make_latest: true
+          make_latest: false
