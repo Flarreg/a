@@ -458,6 +458,16 @@ namespace {
         std::string s = "MemLeak Lab setup report\n";
         s += fmt::format("gd_version={}\ngeode_version={}\n", Loader::get()->getGameVersion(), Loader::get()->getVersion().toVString());
         s += fmt::format("level_name={}\nlevel_id={}\n", std::string(pl->m_level->m_levelName), (int)pl->m_level->m_levelID);
+        {
+            std::string ls = pl->m_level->m_levelString;
+            unsigned long long h = 1469598103934665603ULL;
+            for (unsigned char c : ls) { h ^= c; h *= 1099511628211ULL; }
+            s += fmt::format("level_version={}\nlevel_game_version={}\nlevel_string_len={}\nlevel_string_fnv64={:016x}\nobjects_loaded={}\n",
+                             (int)pl->m_level->m_levelVersion, (int)pl->m_level->m_gameVersion, ls.size(), h,
+                             pl->m_objects ? (int)pl->m_objects->count() : -1);
+            static bool dumped = false;
+            if (!dumped && !ls.empty()) { dumped = true; (void)geode::utils::file::writeString(saveFile(fmt::format("level_{}.txt", g_stamp)), ls); }
+        }
         auto ws = CCDirector::get()->getWinSize();
         s += fmt::format("win_size={}x{}\n", ws.width, ws.height);
         if (auto v = CCDirector::get()->getOpenGLView()) { auto fs = v->getFrameSize(); s += fmt::format("frame_size={}x{}\n", fs.width, fs.height); }
@@ -595,7 +605,7 @@ class $modify(MLLayer, GJBaseGameLayer) {
             g_finished = true;
             flushLogs();
             if (auto pl = PlayLayer::get()) writeSetup(pl);
-            Notification::create(fmt::format("MemLeak Lab: done! Send memleak_{}*.csv and setup_{}.txt from the folder that opened", g_stamp, g_stamp),
+            Notification::create(fmt::format("MemLeak Lab: done! Send memleak_{}*.csv, setup_{}.txt and level_{}.txt from the folder that opened", g_stamp, g_stamp, g_stamp),
                                  NotificationIcon::Success, 15.f)->show();
             (void)geode::utils::file::openFolder(Mod::get()->getSaveDir());
         }
