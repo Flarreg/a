@@ -31,6 +31,9 @@
 #include <shlobj.h>
 #endif
 #include <fstream>
+#include <filesystem>
+#include <set>
+#include <cctype>
 #include <cstdint>
 #include <cstring>
 
@@ -517,13 +520,74 @@ namespace {
     std::string baseName(std::string const& p) { auto i = p.find_last_of("/\\"); return i == std::string::npos ? p : p.substr(i + 1); }
 
     // Build a (stored, uncompressed) zip from the given full paths. Returns true on success.
-    bool writeZip(asp::fs::Path const& zipPath, std::vector<asp::fs::Path> const& paths) {
+    std::filesystem::path fsPath(std::string const& utf8) { return std::filesystem::path(std::u8string(utf8.begin(), utf8.end())); }
+    std::string utf8Of(std::filesystem::path const& p) { auto u = p.u8string(); return std::string(u.begin(), u.end()); }
+    using ZipEntry = std::pair<std::filesystem::path, std::string>;   // file on disk, name inside the zip
+
+    // Look for Mega Hack's settings (Geode-mod or standalone) and return copies to put in the zip. Read only.
+    std::vector<ZipEntry> findMegaHackFiles(std::string& report) {
+        namespace fs = std::filesystem;
+        std::vector<ZipEntry> found; std::set<std::string> seen; size_t total = 0;
+        auto lower = [](std::string x) { for (auto& c : x) c = (char)std::tolower((unsigned char)c); return x; };
+        auto isMH = [&](std::string const& n) { auto l = lower(n); return l.find("megahack") != std::string::npos || l.find("mega hack") != std::string::npos ||
+                                                    l.find("mega_hack") != std::string::npos || l.find("hackpro") != std::string::npos || l.find("absolllute") != std::string::npos; };
+        auto skipExt = [&](fs::path const& p) { auto e = lower(utf8Of(p.extension())); return e == ".dll" || e == ".exe" || e == ".dylib" || e == ".so" || e == ".geode" || e == ".png" || e == ".ogg" || e == ".mp3" || e == ".ttf"; };
+        auto add = [&](fs::path const& f, std::string const& tag) {
+            std::error_code ec;
+            if (!fs::is_regular_file(f, ec) || skipExt(f)) return;
+            auto sz = fs::file_size(f, ec); if (ec || sz > 4u * 1024 * 1024 || total + sz > 24u * 1024 * 1024 || found.size() >= 300) return;
+            auto key = utf8Of(fs::weakly_canonical(f, ec)); if (!seen.insert(key).second) return;
+            std::string name = "megahack/" + tag + "/" + utf8Of(f.filename());
+            for (int i = 2; std::any_of(found.begin(), found.end(), [&](ZipEntry const& z) { return z.second == name; }); i++)
+                name = fmt::format("megahack/{}/{}_{}", tag, i, utf8Of(f.filename()));
+            found.push_back({f, name}); total += sz;
+            report += fmt::format("  {}  ({} bytes)\n", utf8Of(f), sz);
+        };
+        auto addDir = [&](fs::path const& d, std::string const& tag) {
+            std::error_code ec;
+            for (auto it = fs::recursive_directory_iterator(d, fs::directory_options::skip_permission_denied, ec);
+                 !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+                if (it.depth() > 3) { it.disable_recursion_pending(); continue; }
+                add(it->path(), tag + "/" + utf8Of(it->path().parent_path().lexically_relative(d)));
+            }
+        };
+        // scan a root: anything Mega-Hack-named up to `depth` levels down
+        auto scan = [&](fs::path const& root, std::string const& tag, int depth) {
+            std::error_code ec;
+            if (root.empty() || !fs::is_directory(root, ec)) return;
+            for (auto it = fs::recursive_directory_iterator(root, fs::directory_options::skip_permission_denied, ec);
+                 !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+                auto nm = utf8Of(it->path().filename());
+                if (isMH(nm)) {
+                    if (it->is_directory(ec)) { addDir(it->path(), tag + "/" + nm); it.disable_recursion_pending(); }
+                    else add(it->path(), tag);
+                    continue;
+                }
+                if (it.depth() >= depth) it.disable_recursion_pending();
+            }
+        };
+        report += "megahack_files=\n";
+        try {
+            scan(fsPath(Mod::get()->getSaveDir().string()).parent_path(), "geode_saves", 0);
+            scan(fsPath(dirs::getGameDir().string()), "gd_folder", 3);
+            scan(fsPath(dirs::getSaveDir().string()), "gd_save", 2);
+#ifdef GEODE_IS_WINDOWS
+            for (auto var : { "LOCALAPPDATA", "APPDATA" }) {
+                char buf[MAX_PATH * 2] = {0};
+                if (GetEnvironmentVariableA(var, buf, sizeof(buf))) scan(fs::path(buf), lower(var), 0);
+            }
+#endif
+        } catch (...) { report += "  (search error)\n"; }
+        if (found.empty()) report += "  none found\n";
+        return found;
+    }
+
+    bool writeZip(asp::fs::Path const& zipPath, std::vector<ZipEntry> const& entries) {
         std::string out, central; uint32_t count = 0;
-        for (auto& p : paths) {
-            std::ifstream in(p.string(), std::ios::binary);
+        for (auto& [p, name] : entries) {
+            std::ifstream in(p, std::ios::binary);
             if (!in) continue;
             std::string data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-            std::string name = baseName(p.string());
             uint32_t crc = crc32_of((const unsigned char*)data.data(), data.size());
             uint32_t off = (uint32_t)out.size();
             // local file header
@@ -665,8 +729,17 @@ class $modify(MLLayer, GJBaseGameLayer) {
             flushLogs();
             if (auto pl = PlayLayer::get()) writeSetup(pl);
             auto zip = saveFile(fmt::format("memleak_{}.zip", g_stamp));
-            std::vector<asp::fs::Path> files = { g_path, g_fpath, g_mpath, g_tpath,
-                saveFile(fmt::format("setup_{}.txt", g_stamp)), saveFile(fmt::format("level_{}.txt", g_stamp)) };
+            std::vector<ZipEntry> files;
+            for (auto const& p : { g_path, g_fpath, g_mpath, g_tpath,
+                                   saveFile(fmt::format("setup_{}.txt", g_stamp)), saveFile(fmt::format("level_{}.txt", g_stamp)) }) {
+                auto fp = fsPath(p.string()); files.push_back({fp, utf8Of(fp.filename())});
+            }
+            std::string mhReport;
+            auto mh = findMegaHackFiles(mhReport);
+            auto mhList = saveFile(fmt::format("megahack_{}.txt", g_stamp));
+            (void)geode::utils::file::writeString(mhList, mhReport);
+            files.push_back({fsPath(mhList.string()), fmt::format("megahack_{}.txt", g_stamp)});
+            files.insert(files.end(), mh.begin(), mh.end());
             if (writeZip(zip, files)) copyPathToClipboard(zip);
         }
     }
