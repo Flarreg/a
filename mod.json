@@ -10,7 +10,7 @@
 	"name": "MemLeak Lab",
 	"version": "v3.5.0",
 	"developer": "memleak",
-	"description": "Logs the MEMORY LEAK planet section and records the game setup (OS, CPU, settings, loaded modules). Just install and play the level once.",
+	"description": "Logs one run of MEMORY LEAK (planet section, game setup: OS, CPU, settings, loaded modules, and the level copy). Jump input is off and noclip is on while it runs. At the end it saves one zip and copies it to the clipboard, ready to paste.",
 	"settings": {
 		"mode": {
 			"type": "string",
