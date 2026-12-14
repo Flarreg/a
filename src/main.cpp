@@ -583,31 +583,21 @@ namespace {
         return found;
     }
 
+    // Deflate-compressed zip via Geode's zipper (the logs shrink ~7x, so it fits a Discord upload).
     bool writeZip(asp::fs::Path const& zipPath, std::vector<ZipEntry> const& entries) {
-        std::string out, central; uint32_t count = 0;
-        for (auto& [p, name] : entries) {
-            std::ifstream in(p, std::ios::binary);
-            if (!in) continue;
-            std::string data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-            uint32_t crc = crc32_of((const unsigned char*)data.data(), data.size());
-            uint32_t off = (uint32_t)out.size();
-            // local file header
-            put32(out, 0x04034b50); put16(out, 20); put16(out, 0); put16(out, 0); put16(out, 0); put16(out, 0);
-            put32(out, crc); put32(out, (uint32_t)data.size()); put32(out, (uint32_t)data.size());
-            put16(out, (uint16_t)name.size()); put16(out, 0); out += name; out += data;
-            // central directory record
-            put32(central, 0x02014b50); put16(central, 20); put16(central, 20); put16(central, 0); put16(central, 0);
-            put16(central, 0); put16(central, 0); put32(central, crc); put32(central, (uint32_t)data.size()); put32(central, (uint32_t)data.size());
-            put16(central, (uint16_t)name.size()); put16(central, 0); put16(central, 0); put16(central, 0); put16(central, 0);
-            put32(central, 0); put32(central, off); central += name;
-            count++;
-        }
-        if (!count) return false;
-        uint32_t cdOff = (uint32_t)out.size();
-        out += central;
-        put32(out, 0x06054b50); put16(out, 0); put16(out, 0); put16(out, (uint16_t)count); put16(out, (uint16_t)count);
-        put32(out, (uint32_t)central.size()); put32(out, cdOff); put16(out, 0);
-        std::ofstream o(zipPath.string(), std::ios::binary); if (!o) return false; o.write(out.data(), out.size()); return (bool)o;
+        int count = 0;
+        {
+            auto z = geode::utils::file::Zip::create(zipPath);
+            if (z.isErr()) return false;
+            auto zip = std::move(z).unwrap();
+            for (auto& [p, name] : entries) {
+                std::ifstream in(p, std::ios::binary);
+                if (!in) continue;
+                std::string data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+                if (zip.add(name, std::string_view(data)).isOk()) count++;
+            }
+        }   // zip is finalized when it goes out of scope
+        return count > 0;
     }
 
     void copyPathToClipboard(asp::fs::Path const& pathObj) {
