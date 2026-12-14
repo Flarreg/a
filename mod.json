@@ -8,7 +8,7 @@
 	},
 	"id": "memleak.logger",
 	"name": "MemLeak Lab",
-	"version": "v3.4.0",
+	"version": "v3.5.0",
 	"developer": "memleak",
 	"description": "Logs MEMORY LEAK's planet physics and tests planet seeds automatically.",
 	"settings": {
@@ -23,6 +23,18 @@
 				"Verify",
 				"Force test"
 			]
+		},
+		"auto-test": {
+			"type": "bool",
+			"name": "Auto test (no playing needed)",
+			"description": "Turns on practice mode, noclip and Log only, then places checkpoints and dies by itself at the x positions in Auto steps. Don't touch anything; just let it run to the end of the level.",
+			"default": false
+		},
+		"auto-steps": {
+			"type": "string",
+			"name": "Auto steps",
+			"description": "Semicolon-separated: 'cp X' places a checkpoint when the player reaches x X, 'die X' kills the player there. Default: one death in window 1, one between windows 1 and 2, one in window 22 mid-orbit.",
+			"default": "cp 1350; die 1370; cp 2000; die 2020; cp 33200; die 33220"
 		},
 		"seeds": {
 			"type": "string",

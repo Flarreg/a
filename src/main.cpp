@@ -32,6 +32,23 @@ namespace {
     int g_turbo = 1;
     bool g_autoRestart = true;
     bool g_noclip = true;
+    // Auto test: practice checkpoints + forced deaths at set x positions, so nobody has to play.
+    bool g_auto = false, g_allowDeath = false;
+    struct AutoStep { bool die; float x; };
+    std::vector<AutoStep> g_autoSteps; size_t g_autoIdx = 0;
+    std::vector<AutoStep> parseAutoSteps(std::string const& s) {
+        std::vector<AutoStep> out; std::string tok;
+        for (size_t i = 0; i <= s.size(); i++) {
+            char c = i < s.size() ? s[i] : ';';
+            if (c == ';' || c == ',') {
+                auto a = tok.find_first_not_of(" \t"); tok = a == std::string::npos ? "" : tok.substr(a);
+                if (tok.rfind("cp", 0) == 0) out.push_back({false, (float)std::atof(tok.c_str() + 2)});
+                else if (tok.rfind("die", 0) == 0) out.push_back({true, (float)std::atof(tok.c_str() + 3)});
+                tok.clear();
+            } else tok += c;
+        }
+        return out;
+    }
     std::vector<int> g_seeds;
     std::string g_seedKey;
     bool g_restartList = false;
@@ -77,6 +94,8 @@ namespace {
         if (g_turbo > 30) g_turbo = 30;
         g_autoRestart = Mod::get()->getSettingValue<bool>("auto-restart");
         g_noclip = Mod::get()->getSettingValue<bool>("noclip");
+        g_auto = Mod::get()->getSettingValue<bool>("auto-test");
+        if (g_auto) { g_mode = Mode::Log; g_noclip = true; g_autoSteps = parseAutoSteps(Mod::get()->getSettingValue<std::string>("auto-steps")); }
         g_restartList = Mod::get()->getSettingValue<bool>("restart-list");
         g_blockCrash = Mod::get()->getSettingValue<bool>("block-fake-crash");
         auto s = Mod::get()->getSettingValue<std::string>("seeds");
@@ -463,6 +482,7 @@ class $modify(MLPlayLayer, PlayLayer) {
         resetRunState();
         resetForceState();
         g_warpResets = 0;
+        g_autoIdx = 0;
         findObjects(this);
         flushLogs();
         return true;
@@ -479,7 +499,7 @@ class $modify(MLPlayLayer, PlayLayer) {
     }
 
     void destroyPlayer(PlayerObject* player, GameObject* object) {
-        if (g_active && g_noclip && object != m_anticheatSpike) return;
+        if (g_active && g_noclip && !g_allowDeath && object != m_anticheatSpike) return;
         PlayLayer::destroyPlayer(player, object);
     }
 
@@ -533,6 +553,24 @@ class $modify(MLLayer, GJBaseGameLayer) {
         }
         seedTestStep(this, dt, flags);
         forceStep(this);
+        if (g_auto) {
+            auto pl = PlayLayer::get();
+            if (pl && !pl->m_isPracticeMode) pl->togglePracticeMode(true);
+            if (pl && g_autoIdx < g_autoSteps.size() && playerX(this) >= g_autoSteps[g_autoIdx].x) {
+                auto st = g_autoSteps[g_autoIdx++];
+                if (st.die) {
+                    Notification::create(fmt::format("Auto test: death at x {:.0f}", playerX(this)), NotificationIcon::Info, 1.5f)->show();
+                    g_allowDeath = true;
+                    pl->destroyPlayer(pl->m_player1, nullptr);
+                    g_allowDeath = false;
+                } else {
+                    pl->markCheckpoint();
+                    Notification::create(fmt::format("Auto test: checkpoint at x {:.0f}", playerX(this)), NotificationIcon::Info, 1.5f)->show();
+                }
+                if (g_autoIdx == g_autoSteps.size())
+                    Notification::create("Auto test: all steps done, let it run to the end", NotificationIcon::Success, 4.f)->show();
+            }
+        }
     }
 
     void processAdvancedFollowAction(AdvancedFollowInstance& instance, bool started, float dt) {
