@@ -479,7 +479,7 @@ namespace {
         s += "game_variables_on=";
         for (int i = 1; i <= 250; i++) { auto key = fmt::format("{:04}", i); if (GameManager::get()->getGameVariable(key.c_str())) s += key + " "; }
         s += "\nmods=\n";
-        for (auto m : Loader::get()->getAllMods()) s += fmt::format("  {} {} enabled={}\n", m->getID(), m->getVersion().toVString(), m->isEnabled());
+        for (auto m : Loader::get()->getAllMods()) s += fmt::format("  {} {} enabled={}\n", m->getID(), m->getVersion().toVString(), m->isOrWillBeEnabled());
 #ifdef GEODE_IS_WINDOWS
         {
             using RtlGetVersionFn = LONG(WINAPI*)(PRTL_OSVERSIONINFOW);
@@ -517,13 +517,13 @@ namespace {
     std::string baseName(std::string const& p) { auto i = p.find_last_of("/\\"); return i == std::string::npos ? p : p.substr(i + 1); }
 
     // Build a (stored, uncompressed) zip from the given full paths. Returns true on success.
-    bool writeZip(std::string const& zipPath, std::vector<std::string> const& paths) {
+    bool writeZip(asp::fs::Path const& zipPath, std::vector<asp::fs::Path> const& paths) {
         std::string out, central; uint32_t count = 0;
         for (auto& p : paths) {
-            std::ifstream in(p, std::ios::binary);
+            std::ifstream in(p.string(), std::ios::binary);
             if (!in) continue;
             std::string data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-            std::string name = baseName(p);
+            std::string name = baseName(p.string());
             uint32_t crc = crc32_of((const unsigned char*)data.data(), data.size());
             uint32_t off = (uint32_t)out.size();
             // local file header
@@ -542,11 +542,12 @@ namespace {
         out += central;
         put32(out, 0x06054b50); put16(out, 0); put16(out, 0); put16(out, (uint16_t)count); put16(out, (uint16_t)count);
         put32(out, (uint32_t)central.size()); put32(out, cdOff); put16(out, 0);
-        std::ofstream o(zipPath, std::ios::binary); if (!o) return false; o.write(out.data(), out.size()); return (bool)o;
+        std::ofstream o(zipPath.string(), std::ios::binary); if (!o) return false; o.write(out.data(), out.size()); return (bool)o;
     }
 
-    void copyPathToClipboard(std::string const& utf8Path) {
+    void copyPathToClipboard(asp::fs::Path const& pathObj) {
 #ifdef GEODE_IS_WINDOWS
+        std::string utf8Path = pathObj.string();
         int wlen = MultiByteToWideChar(CP_UTF8, 0, utf8Path.c_str(), -1, nullptr, 0);
         if (wlen <= 0) return;
         std::vector<wchar_t> w(wlen); MultiByteToWideChar(CP_UTF8, 0, utf8Path.c_str(), -1, w.data(), wlen);
@@ -559,7 +560,7 @@ namespace {
         GlobalUnlock(h);
         if (OpenClipboard(nullptr)) { EmptyClipboard(); SetClipboardData(CF_HDROP, h); CloseClipboard(); } else GlobalFree(h);
 #else
-        (void)utf8Path;
+        (void)pathObj;
 #endif
     }
 }
@@ -663,8 +664,8 @@ class $modify(MLLayer, GJBaseGameLayer) {
             g_finished = true;
             flushLogs();
             if (auto pl = PlayLayer::get()) writeSetup(pl);
-            std::string zip = saveFile(fmt::format("memleak_{}.zip", g_stamp));
-            std::vector<std::string> files = { g_path, g_fpath, g_mpath, g_tpath,
+            auto zip = saveFile(fmt::format("memleak_{}.zip", g_stamp));
+            std::vector<asp::fs::Path> files = { g_path, g_fpath, g_mpath, g_tpath,
                 saveFile(fmt::format("setup_{}.txt", g_stamp)), saveFile(fmt::format("level_{}.txt", g_stamp)) };
             if (writeZip(zip, files)) copyPathToClipboard(zip);
         }
