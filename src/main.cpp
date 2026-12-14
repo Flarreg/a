@@ -569,6 +569,7 @@ namespace {
         report += "megahack_files=\n";
         try {
             scan(fsPath(Mod::get()->getSaveDir().string()).parent_path(), "geode_saves", 0);
+            scan(fsPath(dirs::getModConfigDir().string()), "geode_config", 0);
             scan(fsPath(dirs::getGameDir().string()), "gd_folder", 3);
             scan(fsPath(dirs::getSaveDir().string()), "gd_save", 2);
 #ifdef GEODE_IS_WINDOWS
