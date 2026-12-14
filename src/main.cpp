@@ -28,7 +28,11 @@
 #include <psapi.h>
 #include <intrin.h>
 #include <float.h>
+#include <shlobj.h>
 #endif
+#include <fstream>
+#include <cstdint>
+#include <cstring>
 
 using namespace geode::prelude;
 
@@ -502,6 +506,62 @@ namespace {
 #endif
         (void)geode::utils::file::writeString(saveFile(fmt::format("setup_{}.txt", g_stamp)), s);
     }
+
+    uint32_t crc32_of(const unsigned char* d, size_t n) {
+        static uint32_t t[256]; static bool init = false;
+        if (!init) { for (uint32_t i = 0; i < 256; i++) { uint32_t c = i; for (int k = 0; k < 8; k++) c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : (c >> 1); t[i] = c; } init = true; }
+        uint32_t c = 0xFFFFFFFFu; for (size_t i = 0; i < n; i++) c = t[(c ^ d[i]) & 0xFF] ^ (c >> 8); return c ^ 0xFFFFFFFFu;
+    }
+    void put16(std::string& b, uint16_t v) { b.push_back((char)(v & 0xFF)); b.push_back((char)((v >> 8) & 0xFF)); }
+    void put32(std::string& b, uint32_t v) { for (int i = 0; i < 4; i++) b.push_back((char)((v >> (8 * i)) & 0xFF)); }
+    std::string baseName(std::string const& p) { auto i = p.find_last_of("/\\"); return i == std::string::npos ? p : p.substr(i + 1); }
+
+    // Build a (stored, uncompressed) zip from the given full paths. Returns true on success.
+    bool writeZip(std::string const& zipPath, std::vector<std::string> const& paths) {
+        std::string out, central; uint32_t count = 0;
+        for (auto& p : paths) {
+            std::ifstream in(p, std::ios::binary);
+            if (!in) continue;
+            std::string data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            std::string name = baseName(p);
+            uint32_t crc = crc32_of((const unsigned char*)data.data(), data.size());
+            uint32_t off = (uint32_t)out.size();
+            // local file header
+            put32(out, 0x04034b50); put16(out, 20); put16(out, 0); put16(out, 0); put16(out, 0); put16(out, 0);
+            put32(out, crc); put32(out, (uint32_t)data.size()); put32(out, (uint32_t)data.size());
+            put16(out, (uint16_t)name.size()); put16(out, 0); out += name; out += data;
+            // central directory record
+            put32(central, 0x02014b50); put16(central, 20); put16(central, 20); put16(central, 0); put16(central, 0);
+            put16(central, 0); put16(central, 0); put32(central, crc); put32(central, (uint32_t)data.size()); put32(central, (uint32_t)data.size());
+            put16(central, (uint16_t)name.size()); put16(central, 0); put16(central, 0); put16(central, 0); put16(central, 0);
+            put32(central, 0); put32(central, off); central += name;
+            count++;
+        }
+        if (!count) return false;
+        uint32_t cdOff = (uint32_t)out.size();
+        out += central;
+        put32(out, 0x06054b50); put16(out, 0); put16(out, 0); put16(out, (uint16_t)count); put16(out, (uint16_t)count);
+        put32(out, (uint32_t)central.size()); put32(out, cdOff); put16(out, 0);
+        std::ofstream o(zipPath, std::ios::binary); if (!o) return false; o.write(out.data(), out.size()); return (bool)o;
+    }
+
+    void copyPathToClipboard(std::string const& utf8Path) {
+#ifdef GEODE_IS_WINDOWS
+        int wlen = MultiByteToWideChar(CP_UTF8, 0, utf8Path.c_str(), -1, nullptr, 0);
+        if (wlen <= 0) return;
+        std::vector<wchar_t> w(wlen); MultiByteToWideChar(CP_UTF8, 0, utf8Path.c_str(), -1, w.data(), wlen);
+        size_t bytes = sizeof(DROPFILES) + (size_t)(wlen + 1) * sizeof(wchar_t);
+        HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, bytes); if (!h) return;
+        auto* df = (DROPFILES*)GlobalLock(h);
+        df->pFiles = sizeof(DROPFILES); df->pt.x = 0; df->pt.y = 0; df->fNC = FALSE; df->fWide = TRUE;
+        wchar_t* dst = (wchar_t*)((char*)df + sizeof(DROPFILES));
+        memcpy(dst, w.data(), (size_t)wlen * sizeof(wchar_t)); dst[wlen] = 0; // extra null terminates the list
+        GlobalUnlock(h);
+        if (OpenClipboard(nullptr)) { EmptyClipboard(); SetClipboardData(CF_HDROP, h); CloseClipboard(); } else GlobalFree(h);
+#else
+        (void)utf8Path;
+#endif
+    }
 }
 
 class $modify(MLPlayLayer, PlayLayer) {
@@ -555,7 +615,6 @@ class $modify(MLPlayLayer, PlayLayer) {
         if (g_active) {
             appendResult(fmt::format("{},{},LEVEL_COMPLETE,{},{},,,,,,,,,,,,,,,,,,,,{}\n", g_runIndex, g_runSeed, g_turbo, g_runTick,
                                      (long long)std::time(nullptr)));
-            Notification::create("MemLeak Lab: LEVEL COMPLETE recorded", NotificationIcon::Success, 10.f)->show();
         }
         PlayLayer::levelComplete();
     }
@@ -569,6 +628,12 @@ class $modify(MLPlayLayer, PlayLayer) {
 };
 
 class $modify(MLLayer, GJBaseGameLayer) {
+    // Swallow all jump input while a verifier log is running, so his taps can't disturb the run (noclip carries him through).
+    void handleButton(bool down, int button, bool isPlayer1) {
+        if (g_active && g_mode == Mode::Log) return;
+        GJBaseGameLayer::handleButton(down, button, isPlayer1);
+    }
+
     void update(float dt) {
         int k = (g_active && PlayLayer::get() == static_cast<GJBaseGameLayer*>(this)) ? g_turbo : 1;
         for (int i = 0; i < k; i++) {
@@ -587,13 +652,6 @@ class $modify(MLLayer, GJBaseGameLayer) {
             g_warpResets++;
         }
         if (foundCount() < 6 && (g_tick % 60) == 1) findObjects(this);
-        if (!g_announced && (foundCount() == 6 || g_tick >= 1200)) {
-            int f = foundCount();
-            char const* m = g_mode == Mode::Log ? "Log only" : (g_mode == Mode::Sweep ? "Seed sweep" : (g_mode == Mode::Force ? "Force test" : "Verify"));
-            Notification::create(fmt::format("MemLeak Lab ({}): {}/6 objects found", m, f),
-                                 f == 6 ? NotificationIcon::Success : NotificationIcon::Warning)->show();
-            g_announced = true;
-        }
         int flags = (isHalfTick ? 1 : 0) | (isLastTick ? 2 : 0);
         if (g_mode == Mode::Log && inPlanetArea(this)) {
             writeTickRow(this, g_buf, "t", dt, flags);
@@ -605,9 +663,10 @@ class $modify(MLLayer, GJBaseGameLayer) {
             g_finished = true;
             flushLogs();
             if (auto pl = PlayLayer::get()) writeSetup(pl);
-            Notification::create(fmt::format("MemLeak Lab: done! Send memleak_{}*.csv, setup_{}.txt and level_{}.txt from the folder that opened", g_stamp, g_stamp, g_stamp),
-                                 NotificationIcon::Success, 15.f)->show();
-            (void)geode::utils::file::openFolder(Mod::get()->getSaveDir());
+            std::string zip = saveFile(fmt::format("memleak_{}.zip", g_stamp));
+            std::vector<std::string> files = { g_path, g_fpath, g_mpath, g_tpath,
+                saveFile(fmt::format("setup_{}.txt", g_stamp)), saveFile(fmt::format("level_{}.txt", g_stamp)) };
+            if (writeZip(zip, files)) copyPathToClipboard(zip);
         }
     }
 
