@@ -783,7 +783,7 @@ class $modify(MLLayer, GJBaseGameLayer) {
 // One-time preset: the first time this build loads, set everything for the real-path seed sweep,
 // so nothing has to be changed by hand. Runs once per preset id; later changes by the user are kept.
 $on_mod(Loaded) {
-    const char* PRESET = "realpath-sweep-1";
+    const char* PRESET = "realpath-sweep-2";
     auto m = Mod::get();
     if (m->getSavedValue<std::string>("preset") == PRESET) return;
     std::string seeds = "1,2,3,4,5";
