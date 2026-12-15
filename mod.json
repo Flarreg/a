@@ -8,7 +8,7 @@
 	},
 	"id": "memleak.logger",
 	"name": "MemLeak Lab",
-	"version": "v3.9.4",
+	"version": "v3.9.5",
 	"developer": "memleak",
 	"description": "Logs MEMORY LEAK's planet physics and tests planet seeds automatically.",
 	"settings": {
@@ -59,7 +59,7 @@
 		"real-path": {
 			"type": "bool",
 			"name": "Real path (3x into the planets)",
-			"description": "Takes the intended path's speed portals (3022, 3082, 7935, 21375, 21510) like a real player, so the planets and the 83.8 s timer behave as in a real run. In Seed sweep it also records each seed through the +30/+53/+76 checks.",
+			"description": "Takes the intended path's speed portals (3022, 3082, 7935, 21375, 21510, 32685) like a real player, so the planets and the 83.8 s timer behave as in a real run. In Seed sweep it also records each seed through the +30/+53/+76 checks.",
 			"default": false
 		},
 		"seeds": {

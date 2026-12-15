@@ -116,7 +116,7 @@ namespace {
             std::string ss = Mod::get()->getSettingValue<std::string>("portal-assist") + ";", tok;
             for (char c : ss) { if (c == ';' || c == ',') { char* e = nullptr; float x = std::strtof(tok.c_str(), &e); if (e != tok.c_str() && std::isfinite(x)) g_assistX.push_back(x); tok.clear(); } else if (c != ' ') tok += c; }
             g_realPath = Mod::get()->getSettingValue<bool>("real-path");
-            if (g_realPath && g_assistX.empty()) g_assistX = {3022.f, 3082.f, 7935.f, 21375.f, 21510.f};
+            if (g_realPath && g_assistX.empty()) g_assistX = {3022.f, 3082.f, 7935.f, 21375.f, 21510.f, 32685.f};
         }
         {
             g_speedSteps.clear();
@@ -783,7 +783,7 @@ class $modify(MLLayer, GJBaseGameLayer) {
 // One-time preset: the first time this build loads, set everything for the real-path seed sweep,
 // so nothing has to be changed by hand. Runs once per preset id; later changes by the user are kept.
 $on_mod(Loaded) {
-    const char* PRESET = "realpath-sweep-2";
+    const char* PRESET = "realpath-sweep-3";
     auto m = Mod::get();
     if (m->getSavedValue<std::string>("preset") == PRESET) return;
     std::string seeds = "1,2,3,4,5";
