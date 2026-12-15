@@ -37,7 +37,9 @@ namespace {
     struct AutoStep { bool die; float x; };
     std::vector<AutoStep> g_autoSteps; size_t g_autoIdx = 0;
     int g_autoBad = 0, g_postTicks = 0;
-    float g_freezeX = 0.f; bool g_freezeDone = false;   // fire the level's own orbit Stop (group 151) at this x   // how many Auto steps could not be read
+    float g_freezeX = 0.f; bool g_freezeDone = false;
+    // speed override "x:speed;x:speed" (GD speed values: 0.7 = 0.5x, 0.9 = 1x, 1.1 = 2x, 1.3 = 3x, 1.6 = 4x)
+    struct SpeedStep { float x, speed; }; std::vector<SpeedStep> g_speedSteps; size_t g_speedIdx = 0;   // fire the level's own orbit Stop (group 151) at this x   // how many Auto steps could not be read
     // "cp X" / "die X", separated by ';' or ','. Anything else is skipped and counted in g_autoBad.
     std::vector<AutoStep> parseAutoSteps(std::string const& s) {
         std::vector<AutoStep> out; std::string tok; g_autoBad = 0;
@@ -105,6 +107,24 @@ namespace {
         g_autoRestart = Mod::get()->getSettingValue<bool>("auto-restart");
         g_noclip = Mod::get()->getSettingValue<bool>("noclip");
         g_freezeX = (float)Mod::get()->getSettingValue<double>("freeze-x");
+        {
+            g_speedSteps.clear();
+            std::string ss = Mod::get()->getSettingValue<std::string>("speed-override"), tok;
+            ss += ';';
+            for (char c : ss) {
+                if (c == ';' || c == ',') {
+                    auto k = tok.find(':');
+                    if (k != std::string::npos) {
+                        char* e1 = nullptr; char* e2 = nullptr;
+                        std::string a = tok.substr(0, k), b = tok.substr(k + 1);
+                        float x = std::strtof(a.c_str(), &e1), sp = std::strtof(b.c_str(), &e2);
+                        if (e1 != a.c_str() && e2 != b.c_str() && std::isfinite(x) && sp > 0.f && sp < 3.f) g_speedSteps.push_back({x, sp});
+                    }
+                    tok.clear();
+                } else if (c != ' ') tok += c;
+            }
+            std::sort(g_speedSteps.begin(), g_speedSteps.end(), [](auto& p, auto& q) { return p.x < q.x; });
+        }
         g_auto = Mod::get()->getSettingValue<bool>("auto-test");
         if (g_auto) { g_mode = Mode::Log; g_noclip = true; g_autoSteps = parseAutoSteps(Mod::get()->getSettingValue<std::string>("auto-steps")); }
         g_restartList = Mod::get()->getSettingValue<bool>("restart-list");
@@ -493,7 +513,7 @@ class $modify(MLPlayLayer, PlayLayer) {
         resetRunState();
         resetForceState();
         g_warpResets = 0;
-        g_autoIdx = 0; g_autoWarned = false; g_autoOff = false; g_freezeDone = false;
+        g_autoIdx = 0; g_autoWarned = false; g_autoOff = false; g_freezeDone = false; g_speedIdx = 0;
         findObjects(this);
         flushLogs();
         return true;
@@ -508,6 +528,7 @@ class $modify(MLPlayLayer, PlayLayer) {
         findObjects(this);
         if (g_auto && !g_autoSteps.empty() && playerX(this) < g_autoSteps[0].x - 5.f) g_autoIdx = 0;   // restarted from the beginning
         if (g_freezeX > 0.f && playerX(this) < g_freezeX) g_freezeDone = false;
+        { size_t k = 0; while (k < g_speedSteps.size() && g_speedSteps[k].x <= playerX(this)) k++; g_speedIdx = k; }
         if (g_mode == Mode::Log) { writeTickRow(this, g_buf, "reset", 0.f, 0); flushLogs(); g_postTicks = 12; }
     }
 
@@ -567,6 +588,12 @@ class $modify(MLLayer, GJBaseGameLayer) {
         }
         seedTestStep(this, dt, flags);
         forceStep(this);
+        while (g_speedIdx < g_speedSteps.size() && m_player1 && playerX(this) >= g_speedSteps[g_speedIdx].x) {
+            auto sp = g_speedSteps[g_speedIdx++].speed;
+            m_player1->updateTimeMod(sp, false);
+            writeTickRow(this, g_buf, "speed", dt, flags);
+            flushLogs();
+        }
         if (g_freezeX > 0.f && !g_freezeDone && foundCount() == 6 && playerX(this) >= g_freezeX) {
             g_freezeDone = true;
             writeTickRow(this, g_buf, "freeze", dt, flags);

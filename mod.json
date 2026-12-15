@@ -8,7 +8,7 @@
 	},
 	"id": "memleak.logger",
 	"name": "MemLeak Lab",
-	"version": "v3.7.0",
+	"version": "v3.8.0",
 	"developer": "memleak",
 	"description": "Logs MEMORY LEAK's planet physics and tests planet seeds automatically.",
 	"settings": {
@@ -43,6 +43,12 @@
 			"default": 0.0,
 			"min": 0.0,
 			"max": 40000.0
+		},
+		"speed-override": {
+			"type": "string",
+			"name": "Speed override",
+			"description": "Sets the player's speed when reaching an x, like a speed portal: 'x:speed' separated by ';'. GD speed values: 0.7 = 0.5x, 0.9 = 1x, 1.1 = 2x, 1.3 = 3x, 1.6 = 4x. Example (real path into the planets): 21510:1.3. Empty = off.",
+			"default": ""
 		},
 		"seeds": {
 			"type": "string",
