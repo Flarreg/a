@@ -41,7 +41,8 @@ namespace {
     // speed override "x:speed;x:speed" (GD speed values: 0.7 = 0.5x, 0.9 = 1x, 1.1 = 2x, 1.3 = 3x, 1.6 = 4x)
     struct SpeedStep { float x, speed; }; std::vector<SpeedStep> g_speedSteps; size_t g_speedIdx = 0;
     // portal assist: hold the player at a real speed portal's height as it passes, so GD's own collision takes the portal
-    struct Assist { GameObject* obj; bool used; };
+    struct Assist { GameObject* obj; bool used; bool holding = false; };
+    std::string g_assistLog = "event,tick,player_x,portal_x,portal_id,y_or_want,speed,result\n";
     std::vector<Assist> g_assist; std::vector<float> g_assistX; bool g_realPath = false;   // fire the level's own orbit Stop (group 151) at this x   // how many Auto steps could not be read
     // "cp X" / "die X", separated by ';' or ','. Anything else is skipped and counted in g_autoBad.
     std::vector<AutoStep> parseAutoSteps(std::string const& s) {
@@ -544,7 +545,7 @@ class $modify(MLPlayLayer, PlayLayer) {
                     double d = std::fabs(o->m_positionX - want);
                     if (d < bd) { bd = d; best = o; }
                 }
-                if (best) g_assist.push_back({best, false});
+                if (best) g_assist.push_back({best, false, false});
             }
         }
         flushLogs();
@@ -561,7 +562,7 @@ class $modify(MLPlayLayer, PlayLayer) {
         if (g_auto && !g_autoSteps.empty() && playerX(this) < g_autoSteps[0].x - 5.f) g_autoIdx = 0;   // restarted from the beginning
         if (g_freezeX > 0.f && playerX(this) < g_freezeX) g_freezeDone = false;
         { size_t k = 0; while (k < g_speedSteps.size() && g_speedSteps[k].x <= playerX(this)) k++; g_speedIdx = k; }
-        for (auto& a : g_assist) a.used = a.obj && a.obj->m_positionX + 15.0 < playerX(this);
+        for (auto& a : g_assist) { a.used = a.obj && a.obj->m_positionX + 15.0 < playerX(this); a.holding = false; }
         if (g_mode == Mode::Log) { writeTickRow(this, g_buf, "reset", 0.f, 0); flushLogs(); g_postTicks = 12; }
     }
 
@@ -624,8 +625,23 @@ class $modify(MLLayer, GJBaseGameLayer) {
         if (m_player1) for (auto& as : g_assist) {
             if (as.used || !as.obj) continue;
             double px = as.obj->m_positionX, x = playerX(this);
-            if (x > px + 15.0) { as.used = true; writeTickRow(this, g_buf, "portal", dt, flags); flushLogs(); continue; }
-            if (x >= px - 60.0) { m_player1->setPosition({m_player1->getPositionX(), (float)as.obj->m_positionY}); m_player1->setYVelocity(0.0, 0); }
+            if (x > px + 15.0) {
+                as.used = true;
+                int id = as.obj->m_objectID;
+                float want = id == 200 ? 0.7f : id == 201 ? 0.9f : id == 202 ? 1.1f : id == 203 ? 1.3f : 1.6f;
+                bool took = std::fabs(m_player1->m_playerSpeed - want) < 0.01f;
+                g_assistLog += fmt::format("pass,{},{:.4f},{:.2f},{},{:.3f},{:.3f},{}\n", g_tick, x, px, id, want, m_player1->m_playerSpeed, took ? "took" : "MISSED_fallback");
+                if (!took) m_player1->updateTimeMod(want, false);   // fallback so the run still follows the path
+                (void)geode::utils::file::writeString(saveFile("assist_log.csv"), g_assistLog);
+                continue;
+            }
+            if (x >= px - 60.0) {
+                float y = (float)as.obj->m_positionY;
+                m_player1->m_position.y = y;
+                m_player1->setPosition({m_player1->getPositionX(), y});
+                m_player1->setYVelocity(0.0, 0);
+                if (!as.holding) { as.holding = true; g_assistLog += fmt::format("hold,{},{:.4f},{:.2f},{},{:.2f},{:.3f}\n", g_tick, x, px, as.obj->m_objectID, y, m_player1->m_playerSpeed); }
+            }
         }
         while (g_speedIdx < g_speedSteps.size() && m_player1 && playerX(this) >= g_speedSteps[g_speedIdx].x) {
             auto sp = g_speedSteps[g_speedIdx++].speed;
