@@ -36,7 +36,8 @@ namespace {
     bool g_auto = false, g_allowDeath = false, g_autoWarned = false, g_autoOff = false;
     struct AutoStep { bool die; float x; };
     std::vector<AutoStep> g_autoSteps; size_t g_autoIdx = 0;
-    int g_autoBad = 0, g_postTicks = 0;   // how many Auto steps could not be read
+    int g_autoBad = 0, g_postTicks = 0;
+    float g_freezeX = 0.f; bool g_freezeDone = false;   // fire the level's own orbit Stop (group 151) at this x   // how many Auto steps could not be read
     // "cp X" / "die X", separated by ';' or ','. Anything else is skipped and counted in g_autoBad.
     std::vector<AutoStep> parseAutoSteps(std::string const& s) {
         std::vector<AutoStep> out; std::string tok; g_autoBad = 0;
@@ -103,6 +104,7 @@ namespace {
         if (g_turbo > 30) g_turbo = 30;
         g_autoRestart = Mod::get()->getSettingValue<bool>("auto-restart");
         g_noclip = Mod::get()->getSettingValue<bool>("noclip");
+        g_freezeX = (float)Mod::get()->getSettingValue<double>("freeze-x");
         g_auto = Mod::get()->getSettingValue<bool>("auto-test");
         if (g_auto) { g_mode = Mode::Log; g_noclip = true; g_autoSteps = parseAutoSteps(Mod::get()->getSettingValue<std::string>("auto-steps")); }
         g_restartList = Mod::get()->getSettingValue<bool>("restart-list");
@@ -491,7 +493,7 @@ class $modify(MLPlayLayer, PlayLayer) {
         resetRunState();
         resetForceState();
         g_warpResets = 0;
-        g_autoIdx = 0; g_autoWarned = false; g_autoOff = false;
+        g_autoIdx = 0; g_autoWarned = false; g_autoOff = false; g_freezeDone = false;
         findObjects(this);
         flushLogs();
         return true;
@@ -505,6 +507,7 @@ class $modify(MLPlayLayer, PlayLayer) {
         resetForceState();
         findObjects(this);
         if (g_auto && !g_autoSteps.empty() && playerX(this) < g_autoSteps[0].x - 5.f) g_autoIdx = 0;   // restarted from the beginning
+        if (g_freezeX > 0.f && playerX(this) < g_freezeX) g_freezeDone = false;
         if (g_mode == Mode::Log) { writeTickRow(this, g_buf, "reset", 0.f, 0); flushLogs(); g_postTicks = 12; }
     }
 
@@ -564,6 +567,13 @@ class $modify(MLLayer, GJBaseGameLayer) {
         }
         seedTestStep(this, dt, flags);
         forceStep(this);
+        if (g_freezeX > 0.f && !g_freezeDone && foundCount() == 6 && playerX(this) >= g_freezeX) {
+            g_freezeDone = true;
+            writeTickRow(this, g_buf, "freeze", dt, flags);
+            this->spawnGroup(151, false, 0.0, {}, 0, 0);   // same group the level's 83.8 s timer spawns: Stop on G415 (#46045)
+            flushLogs();
+            Notification::create(fmt::format("Freeze test: orbit Stop fired at x {:.0f}", playerX(this)), NotificationIcon::Info, 2.f)->show();
+        }
         // Auto test only acts in MEMORY LEAK (all 6 planet/marker objects found), never in other levels.
         // If they still aren't found when the first step is due, it switches itself off for this attempt
         // rather than firing steps late at the wrong place.
