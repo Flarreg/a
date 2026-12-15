@@ -21,6 +21,8 @@ jobs:
 
     name: ${{ matrix.config.name }}
     runs-on: ${{ matrix.config.os }}
+    permissions:
+      contents: write
 
     steps:
       - uses: actions/checkout@v4
@@ -30,6 +32,20 @@ jobs:
         with:
           combine: true
           target: ${{ matrix.config.target }}
+
+      - name: Collect Windows build
+        if: matrix.config.name == 'Windows'
+        shell: bash
+        run: mkdir -p quick && find . -name "*.geode" -not -path "./quick/*" -exec cp {} quick/ \; && ls -la quick
+
+      - name: Quick Windows release (doesn't wait for iOS)
+        if: matrix.config.name == 'Windows'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: lab-2091-win
+          name: MemLeak Lab for GD 2.2091 (Windows/Proton, quick)
+          files: quick/*.geode
+          make_latest: false
 
   package:
     name: Package builds
