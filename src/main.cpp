@@ -42,7 +42,7 @@ namespace {
     struct SpeedStep { float x, speed; }; std::vector<SpeedStep> g_speedSteps; size_t g_speedIdx = 0;
     // portal assist: hold the player at a real speed portal's height as it passes, so GD's own collision takes the portal
     struct Assist { GameObject* obj; bool used; };
-    std::vector<Assist> g_assist; std::vector<float> g_assistX;   // fire the level's own orbit Stop (group 151) at this x   // how many Auto steps could not be read
+    std::vector<Assist> g_assist; std::vector<float> g_assistX; bool g_realPath = false;   // fire the level's own orbit Stop (group 151) at this x   // how many Auto steps could not be read
     // "cp X" / "die X", separated by ';' or ','. Anything else is skipped and counted in g_autoBad.
     std::vector<AutoStep> parseAutoSteps(std::string const& s) {
         std::vector<AutoStep> out; std::string tok; g_autoBad = 0;
@@ -114,6 +114,8 @@ namespace {
             g_assistX.clear();
             std::string ss = Mod::get()->getSettingValue<std::string>("portal-assist") + ";", tok;
             for (char c : ss) { if (c == ';' || c == ',') { char* e = nullptr; float x = std::strtof(tok.c_str(), &e); if (e != tok.c_str() && std::isfinite(x)) g_assistX.push_back(x); tok.clear(); } else if (c != ' ') tok += c; }
+            g_realPath = Mod::get()->getSettingValue<bool>("real-path");
+            if (g_realPath && g_assistX.empty()) g_assistX = {3022.f, 3082.f, 7935.f, 21375.f, 21510.f};
         }
         {
             g_speedSteps.clear();
@@ -302,11 +304,12 @@ namespace {
     bool g_havePreGate = false;
     bool g_lastPass = false;
     const float INJECT_X = 31500.f, GATE_X = 35775.5f;
+    bool g_trajWritten = false;
 
     void resetRunState() {
         g_runIndex = -1; g_runSeed = 0;
         g_injected = g_recorded = g_restartQueued = false;
-        g_lfsrState = 0; g_havePreGate = false; g_lastPass = false; g_runTick = 0;
+        g_lfsrState = 0; g_havePreGate = false; g_lastPass = false; g_runTick = 0; g_trajWritten = false;
         for (int i = 0; i < 3; i++) { g_frozen[i] = 0; g_lastPos[i][0] = g_lastPos[i][1] = NAN; }
     }
 
@@ -366,6 +369,12 @@ namespace {
         if (g_runIndex < 0) return;
 
         // 2. Track the run.
+        float post = g_realPath ? 120.f : 0.f;   // real path: keep the trajectory through the +30/+53/+76 checks
+        if (g_injected && g_recorded && g_realPath && px < GATE_X + post) writeTickRow(l, g_traj, "t", dt, flags);
+        if (g_injected && g_recorded && g_realPath && !g_trajWritten && px >= GATE_X + post) {
+            g_trajWritten = true;
+            (void)geode::utils::file::writeString(g_trajPath, g_traj); g_traj.clear();
+        }
         if (g_injected && !g_recorded) {
             if (px > 32040.f && px < 32100.f && g_lfsrState == 0) g_lfsrState = item(l, 574);
             for (int i = 0; i < 3; i++) if (g_planet[i]) {
@@ -398,15 +407,17 @@ namespace {
             line += fmt::format(",{:.6g},{},{},{},{},{},{},{}\n", best, perm, pass ? 1 : 0,
                                 g_frozen[0], g_frozen[1], g_frozen[2], g_lfsrState, (long long)std::time(nullptr));
             appendResult(line);
-            if (g_mode == Mode::Sweep || pass) (void)geode::utils::file::writeString(g_trajPath, g_traj);
-            g_traj.clear();
+            if (!g_realPath) {
+                if (g_mode == Mode::Sweep || pass) (void)geode::utils::file::writeString(g_trajPath, g_traj);
+                g_traj.clear();
+            }
             if (pass) {
                 Notification::create(fmt::format("MemLeak Lab: SEED {} LANDS ON THE MARKERS!", g_runSeed),
                                      NotificationIcon::Success, 10.f)->show();
             }
         }
         // 4. A little after the check, restart for the next seed.
-        if (g_recorded && g_autoRestart && !g_lastPass && px >= GATE_X + 60.f) queueRestart();
+        if (g_recorded && g_autoRestart && !g_lastPass && px >= GATE_X + (g_realPath ? post + 10.f : 60.f)) queueRestart();
     }
     // ---------------------------------------------------------------- force test
     const int PAIR[3] = {0, 2, 1};      // planet 397 -> marker 421, 400 -> 431, 403 -> 428
