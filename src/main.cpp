@@ -36,7 +36,7 @@ namespace {
     bool g_auto = false, g_allowDeath = false, g_autoWarned = false, g_autoOff = false;
     struct AutoStep { bool die; float x; };
     std::vector<AutoStep> g_autoSteps; size_t g_autoIdx = 0;
-    int g_autoBad = 0;   // how many Auto steps could not be read
+    int g_autoBad = 0, g_postTicks = 0;   // how many Auto steps could not be read
     // "cp X" / "die X", separated by ';' or ','. Anything else is skipped and counted in g_autoBad.
     std::vector<AutoStep> parseAutoSteps(std::string const& s) {
         std::vector<AutoStep> out; std::string tok; g_autoBad = 0;
@@ -504,7 +504,8 @@ class $modify(MLPlayLayer, PlayLayer) {
         resetRunState();
         resetForceState();
         findObjects(this);
-        if (g_mode == Mode::Log) { writeTickRow(this, g_buf, "reset", 0.f, 0); flushLogs(); }
+        if (g_auto && !g_autoSteps.empty() && playerX(this) < g_autoSteps[0].x - 5.f) g_autoIdx = 0;   // restarted from the beginning
+        if (g_mode == Mode::Log) { writeTickRow(this, g_buf, "reset", 0.f, 0); flushLogs(); g_postTicks = 12; }
     }
 
     void destroyPlayer(PlayerObject* player, GameObject* object) {
@@ -556,8 +557,9 @@ class $modify(MLLayer, GJBaseGameLayer) {
             g_announced = true;
         }
         int flags = (isHalfTick ? 1 : 0) | (isLastTick ? 2 : 0);
-        if (g_mode == Mode::Log && inPlanetArea(this)) {
-            writeTickRow(this, g_buf, "t", dt, flags);
+        if (g_mode == Mode::Log && (inPlanetArea(this) || g_postTicks > 0)) {
+            if (g_postTicks > 0) g_postTicks--;
+            writeTickRow(this, g_buf, inPlanetArea(this) ? "t" : "post", dt, flags);
             if (++g_rows >= 2000) flushLogs();
         }
         seedTestStep(this, dt, flags);
@@ -582,14 +584,20 @@ class $modify(MLLayer, GJBaseGameLayer) {
             if (pl && pl->m_player1 && !pl->m_player1->m_isDead && g_autoIdx < g_autoSteps.size() && playerX(this) >= g_autoSteps[g_autoIdx].x) {
                 auto st = g_autoSteps[g_autoIdx++];
                 if (st.die) {
+                    writeTickRow(this, g_buf, "autodie", dt, flags);
                     Notification::create(fmt::format("Auto test: death at x {:.0f}", playerX(this)), NotificationIcon::Info, 1.5f)->show();
                     g_allowDeath = true;
                     pl->destroyPlayer(pl->m_player1, nullptr);
                     g_allowDeath = false;
+                    writeTickRow(this, g_buf, (pl->m_player1 && pl->m_player1->m_isDead) ? "autodie_ok" : "autodie_unconfirmed", dt, flags);
                 } else {
+                    int before = pl->m_checkpointArray ? (int)pl->m_checkpointArray->count() : -1;
                     pl->markCheckpoint();
+                    int after = pl->m_checkpointArray ? (int)pl->m_checkpointArray->count() : -1;
+                    writeTickRow(this, g_buf, after > before ? "autocp" : "autocp_unconfirmed", dt, flags);
                     Notification::create(fmt::format("Auto test: checkpoint at x {:.0f}", playerX(this)), NotificationIcon::Info, 1.5f)->show();
                 }
+                flushLogs();
                 if (g_autoIdx == g_autoSteps.size())
                     Notification::create("Auto test: all steps done, let it run to the end", NotificationIcon::Success, 4.f)->show();
             }
