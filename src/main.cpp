@@ -39,7 +39,10 @@ namespace {
     int g_autoBad = 0, g_postTicks = 0;
     float g_freezeX = 0.f; bool g_freezeDone = false;
     // speed override "x:speed;x:speed" (GD speed values: 0.7 = 0.5x, 0.9 = 1x, 1.1 = 2x, 1.3 = 3x, 1.6 = 4x)
-    struct SpeedStep { float x, speed; }; std::vector<SpeedStep> g_speedSteps; size_t g_speedIdx = 0;   // fire the level's own orbit Stop (group 151) at this x   // how many Auto steps could not be read
+    struct SpeedStep { float x, speed; }; std::vector<SpeedStep> g_speedSteps; size_t g_speedIdx = 0;
+    // portal assist: hold the player at a real speed portal's height as it passes, so GD's own collision takes the portal
+    struct Assist { GameObject* obj; bool used; };
+    std::vector<Assist> g_assist; std::vector<float> g_assistX;   // fire the level's own orbit Stop (group 151) at this x   // how many Auto steps could not be read
     // "cp X" / "die X", separated by ';' or ','. Anything else is skipped and counted in g_autoBad.
     std::vector<AutoStep> parseAutoSteps(std::string const& s) {
         std::vector<AutoStep> out; std::string tok; g_autoBad = 0;
@@ -107,6 +110,11 @@ namespace {
         g_autoRestart = Mod::get()->getSettingValue<bool>("auto-restart");
         g_noclip = Mod::get()->getSettingValue<bool>("noclip");
         g_freezeX = (float)Mod::get()->getSettingValue<double>("freeze-x");
+        {
+            g_assistX.clear();
+            std::string ss = Mod::get()->getSettingValue<std::string>("portal-assist") + ";", tok;
+            for (char c : ss) { if (c == ';' || c == ',') { char* e = nullptr; float x = std::strtof(tok.c_str(), &e); if (e != tok.c_str() && std::isfinite(x)) g_assistX.push_back(x); tok.clear(); } else if (c != ' ') tok += c; }
+        }
         {
             g_speedSteps.clear();
             std::string ss = Mod::get()->getSettingValue<std::string>("speed-override"), tok;
@@ -515,6 +523,19 @@ class $modify(MLPlayLayer, PlayLayer) {
         g_warpResets = 0;
         g_autoIdx = 0; g_autoWarned = false; g_autoOff = false; g_freezeDone = false; g_speedIdx = 0;
         findObjects(this);
+        g_assist.clear();
+        if (!g_assistX.empty() && m_objects) {
+            for (float want : g_assistX) {
+                GameObject* best = nullptr; double bd = 25.0;
+                for (auto o : CCArrayExt<GameObject*>(m_objects)) {
+                    int id = o->m_objectID;
+                    if (id != 200 && id != 201 && id != 202 && id != 203 && id != 1334) continue;
+                    double d = std::fabs(o->m_positionX - want);
+                    if (d < bd) { bd = d; best = o; }
+                }
+                if (best) g_assist.push_back({best, false});
+            }
+        }
         flushLogs();
         return true;
     }
@@ -529,6 +550,7 @@ class $modify(MLPlayLayer, PlayLayer) {
         if (g_auto && !g_autoSteps.empty() && playerX(this) < g_autoSteps[0].x - 5.f) g_autoIdx = 0;   // restarted from the beginning
         if (g_freezeX > 0.f && playerX(this) < g_freezeX) g_freezeDone = false;
         { size_t k = 0; while (k < g_speedSteps.size() && g_speedSteps[k].x <= playerX(this)) k++; g_speedIdx = k; }
+        for (auto& a : g_assist) a.used = a.obj && a.obj->m_positionX + 15.0 < playerX(this);
         if (g_mode == Mode::Log) { writeTickRow(this, g_buf, "reset", 0.f, 0); flushLogs(); g_postTicks = 12; }
     }
 
@@ -588,6 +610,12 @@ class $modify(MLLayer, GJBaseGameLayer) {
         }
         seedTestStep(this, dt, flags);
         forceStep(this);
+        if (m_player1) for (auto& as : g_assist) {
+            if (as.used || !as.obj) continue;
+            double px = as.obj->m_positionX, x = playerX(this);
+            if (x > px + 15.0) { as.used = true; writeTickRow(this, g_buf, "portal", dt, flags); flushLogs(); continue; }
+            if (x >= px - 60.0) { m_player1->setPosition({m_player1->getPositionX(), (float)as.obj->m_positionY}); m_player1->setYVelocity(0.0, 0); }
+        }
         while (g_speedIdx < g_speedSteps.size() && m_player1 && playerX(this) >= g_speedSteps[g_speedIdx].x) {
             auto sp = g_speedSteps[g_speedIdx++].speed;
             m_player1->updateTimeMod(sp, false);
