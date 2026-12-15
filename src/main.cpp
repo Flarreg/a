@@ -508,6 +508,26 @@ namespace {
     }
 }
 
+namespace {
+    bool g_assistBound = false;
+    void bindAssist(GJBaseGameLayer* l) {
+        g_assistBound = true; g_assist.clear();
+        if (g_assistX.empty() || !l->m_objects) return;
+        for (float want : g_assistX) {
+            GameObject* best = nullptr; double bd = 25.0;
+            for (auto o : CCArrayExt<GameObject*>(l->m_objects)) {
+                int id = o->m_objectID;
+                if (id != 200 && id != 201 && id != 202 && id != 203 && id != 1334) continue;
+                double d = std::fabs(o->m_positionX - want);
+                if (d < bd) { bd = d; best = o; }
+            }
+            if (best) g_assist.push_back({best, false, false});
+            g_assistLog += fmt::format("bind,{},{:.2f},{},{},{},,\n", g_tick, want, best ? best->m_objectID : -1, best ? best->m_positionX : 0.0, best ? best->m_positionY : 0.0);
+        }
+        (void)geode::utils::file::writeString(saveFile("assist_log.csv"), g_assistLog);
+    }
+}
+
 class $modify(MLPlayLayer, PlayLayer) {
     bool init(GJGameLevel* level, bool dontCreateObjects) {
         if (!PlayLayer::init(level, dontCreateObjects)) return false;
@@ -535,19 +555,7 @@ class $modify(MLPlayLayer, PlayLayer) {
         g_warpResets = 0;
         g_autoIdx = 0; g_autoWarned = false; g_autoOff = false; g_freezeDone = false; g_speedIdx = 0;
         findObjects(this);
-        g_assist.clear();
-        if (!g_assistX.empty() && m_objects) {
-            for (float want : g_assistX) {
-                GameObject* best = nullptr; double bd = 25.0;
-                for (auto o : CCArrayExt<GameObject*>(m_objects)) {
-                    int id = o->m_objectID;
-                    if (id != 200 && id != 201 && id != 202 && id != 203 && id != 1334) continue;
-                    double d = std::fabs(o->m_positionX - want);
-                    if (d < bd) { bd = d; best = o; }
-                }
-                if (best) g_assist.push_back({best, false, false});
-            }
-        }
+        g_assist.clear(); g_assistBound = false;
         flushLogs();
         return true;
     }
@@ -622,6 +630,7 @@ class $modify(MLLayer, GJBaseGameLayer) {
         }
         seedTestStep(this, dt, flags);
         forceStep(this);
+        if (!g_assistBound && !g_assistX.empty() && foundCount() == 6) bindAssist(this);   // objects finish loading after init in 2.2
         if (m_player1) for (auto& as : g_assist) {
             if (as.used || !as.obj) continue;
             double px = as.obj->m_positionX, x = playerX(this);
