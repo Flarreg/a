@@ -37,6 +37,11 @@ namespace {
     struct AutoStep { bool die; float x; };
     std::vector<AutoStep> g_autoSteps; size_t g_autoIdx = 0;
     int g_autoBad = 0, g_postTicks = 0;
+    // Macro workflow: attempt A (practice, noclip, automatic window deaths) enters the code the intended way and
+    // carries it through the gate into I574; the mod then leaves practice and restarts, and attempt B is a normal
+    // run for the user's macro bot, logged in full.
+    bool g_macro = false; long long g_macroCode = 0; bool g_macroEntered = false; bool g_macroDone = false;
+    const float WIN_OPEN[24] = {1290,2490,3930,5490,7230,8160,10590,11220,12900,14760,16800,17340,18000,20790,21660,22110,23400,25860,27360,27840,29940,33150,33840,35520};
     float g_freezeX = 0.f; bool g_freezeDone = false;
     // speed override "x:speed;x:speed" (GD speed values: 0.7 = 0.5x, 0.9 = 1x, 1.1 = 2x, 1.3 = 3x, 1.6 = 4x)
     struct SpeedStep { float x, speed; }; std::vector<SpeedStep> g_speedSteps; size_t g_speedIdx = 0;
@@ -138,6 +143,23 @@ namespace {
         }
         g_auto = Mod::get()->getSettingValue<bool>("auto-test");
         if (g_auto) { g_mode = Mode::Log; g_noclip = true; g_autoSteps = parseAutoSteps(Mod::get()->getSettingValue<std::string>("auto-steps")); }
+        g_macro = Mod::get()->getSettingValue<bool>("macro-mode");
+        g_macroCode = Mod::get()->getSettingValue<int64_t>("macro-code");
+        g_macroEntered = Mod::get()->getSavedValue<int64_t>("macro-entered", -1) == g_macroCode;
+        if (g_macro) {
+            g_mode = Mode::Log; g_macroDone = false;
+            if (g_macroCode > 0 && !g_macroEntered) {
+                // attempt A: enter the code through the windows (window k is worth 2^(k-1))
+                g_auto = true; g_noclip = true; g_autoSteps.clear(); g_autoBad = 0;
+                for (int k = 0; k < 24; k++) if ((g_macroCode >> k) & 1) {
+                    g_autoSteps.push_back({false, WIN_OPEN[k] + 50.f});
+                    g_autoSteps.push_back({true, WIN_OPEN[k] + 70.f});
+                }
+            } else {
+                // attempt B: the macro plays a normal run; no noclip, no assists
+                g_auto = false; g_noclip = false; g_assistX.clear(); g_speedSteps.clear(); g_freezeX = 0.f;
+            }
+        }
         g_restartList = Mod::get()->getSettingValue<bool>("restart-list");
         g_blockCrash = Mod::get()->getSettingValue<bool>("block-fake-crash");
         auto s = Mod::get()->getSettingValue<std::string>("seeds");
@@ -630,6 +652,23 @@ class $modify(MLLayer, GJBaseGameLayer) {
         }
         seedTestStep(this, dt, flags);
         forceStep(this);
+        if (g_macro && PlayLayer::get()) {
+            auto pl = PlayLayer::get(); float x = playerX(this);
+            if (g_macroCode > 0 && !g_macroEntered && pl->m_isPracticeMode && x >= 35800.f && !g_restartQueued) {
+                // code is in I629 and was copied to I574 at the gate (x 35775): keep it, leave practice, restart
+                Mod::get()->setSavedValue<int64_t>("macro-entered", g_macroCode);
+                writeTickRow(this, g_buf, "macro_entered", 0.f, 0); flushLogs();
+                Notification::create(fmt::format("Code {} entered. Restarting for your macro run", g_macroCode), NotificationIcon::Success, 3.f)->show();
+                pl->togglePracticeMode(false);
+                queueRestart();
+            }
+            if (g_macroEntered && !pl->m_isPracticeMode && !g_macroDone && x >= 36400.f) {
+                g_macroDone = true;
+                Mod::get()->setSavedValue<int64_t>("macro-entered", -1);   // the run reset I574 at the gate; next attempt re-enters
+                flushLogs();
+                Notification::create("Macro run logged. Send the memleak_*.csv files", NotificationIcon::Success, 6.f)->show();
+            }
+        }
         if (!g_assistBound && !g_assistX.empty() && foundCount() == 6) bindAssist(this);   // objects finish loading after init in 2.2
         if (m_player1) for (auto& as : g_assist) {
             if (as.used || !as.obj) continue;
@@ -783,16 +822,19 @@ class $modify(MLLayer, GJBaseGameLayer) {
 // One-time preset: the first time this build loads, set everything for the real-path seed sweep,
 // so nothing has to be changed by hand. Runs once per preset id; later changes by the user are kept.
 $on_mod(Loaded) {
-    const char* PRESET = "realpath-sweep-3";
+    const char* PRESET = "macro-1";
     auto m = Mod::get();
     if (m->getSavedValue<std::string>("preset") == PRESET) return;
     std::string seeds = "1,2,3,4,5";
-    m->setSettingValue<std::string>("mode", "Seed sweep");
+    m->setSettingValue<bool>("macro-mode", true);
+    m->setSettingValue<int64_t>("macro-code", 1);
+    m->setSavedValue<int64_t>("macro-entered", -1);
+    m->setSettingValue<std::string>("mode", "Log only");
     m->setSettingValue<std::string>("seeds", seeds);
-    m->setSettingValue<bool>("real-path", true);
+    m->setSettingValue<bool>("real-path", false);
     m->setSettingValue<bool>("auto-restart", true);
-    m->setSettingValue<bool>("noclip", true);
-    m->setSettingValue<int64_t>("turbo", 4);
+    m->setSettingValue<bool>("noclip", false);
+    m->setSettingValue<int64_t>("turbo", 1);
     m->setSettingValue<bool>("auto-test", false);
     m->setSettingValue<double>("freeze-x", 0.0);
     m->setSettingValue<std::string>("speed-override", "");

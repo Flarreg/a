@@ -8,7 +8,7 @@
 	},
 	"id": "memleak.logger",
 	"name": "MemLeak Lab",
-	"version": "v3.9.5",
+	"version": "v4.0.0",
 	"developer": "memleak",
 	"description": "Logs MEMORY LEAK's planet physics and tests planet seeds automatically.",
 	"settings": {
@@ -23,6 +23,20 @@
 				"Verify",
 				"Force test"
 			]
+		},
+		"macro-mode": {
+			"type": "bool",
+			"name": "Macro mode",
+			"description": "For testing a code with a macro bot. Attempt 1 (automatic, practice + noclip) enters Macro code through the windows by dying in them, the intended way, and carries it through the gate. The mod then leaves practice and restarts: attempt 2 is a normal run for your macro, fully logged. Turn noclip/assists off is automatic.",
+			"default": false
+		},
+		"macro-code": {
+			"type": "int",
+			"name": "Macro code",
+			"description": "Code to enter before the macro run (0 = don't enter, just log the run).",
+			"default": 1,
+			"min": 0,
+			"max": 16777215
 		},
 		"auto-test": {
 			"type": "bool",
