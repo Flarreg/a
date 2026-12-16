@@ -698,7 +698,8 @@ class $modify(MLLayer, GJBaseGameLayer) {
             writeTickRow(this, g_buf, "speed", dt, flags);
             flushLogs();
         }
-        if (g_freezeX > 0.f && !g_freezeDone && foundCount() == 6 && playerX(this) >= g_freezeX) {
+        float freezeAt = g_freezeX - ((g_mode == Mode::Sweep && g_runIndex > 0 && (g_runIndex % 2) == 1) ? 1.046875f : 0.f);   // odd sweep attempts: one tick earlier
+        if (g_freezeX > 0.f && !g_freezeDone && foundCount() == 6 && playerX(this) >= freezeAt) {
             g_freezeDone = true;
             writeTickRow(this, g_buf, "freeze", dt, flags);
             this->spawnGroup(151, false, 0.0, {}, 0, 0);   // same group the level's 83.8 s timer spawns: Stop on G415 (#46045)
@@ -823,21 +824,21 @@ class $modify(MLLayer, GJBaseGameLayer) {
 // One-time preset: the first time this build loads, set everything for the real-path seed sweep,
 // so nothing has to be changed by hand. Runs once per preset id; later changes by the user are kept.
 $on_mod(Loaded) {
-    const char* PRESET = "macro-1";
+    const char* PRESET = "hit-test-1";
     auto m = Mod::get();
     if (m->getSavedValue<std::string>("preset") == PRESET) return;
-    std::string seeds = "1,2,3,4,5";
-    m->setSettingValue<bool>("macro-mode", true);
-    m->setSettingValue<int64_t>("macro-code", 1);
-    m->setSavedValue<int64_t>("macro-entered", -1);
-    m->setSettingValue<std::string>("mode", "Log only");
+    // test the search hit 8421308: real path, Stop fired at the tick the hit needs (attempt 2: one tick earlier)
+    std::string seeds = "8421308,8421308";
+    m->setSettingValue<bool>("enabled", true);
+    m->setSettingValue<bool>("macro-mode", false);
+    m->setSettingValue<std::string>("mode", "Seed sweep");
     m->setSettingValue<std::string>("seeds", seeds);
-    m->setSettingValue<bool>("real-path", false);
+    m->setSettingValue<bool>("real-path", true);
     m->setSettingValue<bool>("auto-restart", true);
-    m->setSettingValue<bool>("noclip", false);
+    m->setSettingValue<bool>("noclip", true);
     m->setSettingValue<int64_t>("turbo", 1);
     m->setSettingValue<bool>("auto-test", false);
-    m->setSettingValue<double>("freeze-x", 0.0);
+    m->setSettingValue<double>("freeze-x", 35581.7);
     m->setSettingValue<std::string>("speed-override", "");
     m->setSettingValue<std::string>("portal-assist", "");
     m->setSettingValue<bool>("block-fake-crash", false);
