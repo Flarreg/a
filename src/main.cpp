@@ -570,7 +570,7 @@ class $modify(MLPlayLayer, PlayLayer) {
                  "nearFriction,nearFrictionVar,friction,frictionVar,easing,easingVar,rotEasing,rotDeadZ,priority,exclusive,startMode,"
                  "p310,p311,p312,p313,p314,p315\n";
         g_dumpedTriggers.clear();
-        g_active = true; g_announced = false;
+        g_active = Mod::get()->getSettingValue<bool>("enabled"); g_announced = false;
         g_tick = 0; g_time = 0.0; g_call = 0;
         resetRunState();
         resetForceState();
@@ -584,6 +584,7 @@ class $modify(MLPlayLayer, PlayLayer) {
 
     void resetLevel() {
         PlayLayer::resetLevel();
+        if (!Mod::get()->getSettingValue<bool>("enabled")) { g_active = false; return; }
         if (!g_active) return;
         readSettings();
         resetRunState();

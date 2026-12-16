@@ -8,10 +8,16 @@
 	},
 	"id": "memleak.logger",
 	"name": "MemLeak Lab",
-	"version": "v4.0.0",
+	"version": "v4.0.1",
 	"developer": "memleak",
 	"description": "Logs MEMORY LEAK's planet physics and tests planet seeds automatically.",
 	"settings": {
+		"enabled": {
+			"type": "bool",
+			"name": "Enabled",
+			"description": "Master switch. Off = the mod does nothing at all (no logging, noclip, practice switching or code entry), e.g. while recording a macro. Takes effect when you open the level.",
+			"default": true
+		},
 		"mode": {
 			"type": "string",
 			"name": "Mode",
