@@ -1,0 +1,48 @@
+{
+	"geode": "6.1.0",
+	"gd": {
+		"win": "2.2091"
+	},
+	"id": "flarreg.sharp-textures",
+	"name": "Sharp Textures",
+	"version": "v0.1.0",
+	"developer": "Flarreg",
+	"description": "Gives level textures real 2x detail for 4K showcases",
+	"tags": ["enhancement", "customization"],
+	"settings": {
+		"enabled": {
+			"type": "bool",
+			"name": "Enabled",
+			"default": true
+		},
+		"scope": {
+			"type": "string",
+			"name": "What to Sharpen",
+			"description": "Start with the main block sheet. If everything lines up, switch to Everything: portals, orbs, decorations, backgrounds, ground, text and icons.",
+			"default": "Main block sheet",
+			"one-of": ["Main block sheet", "Everything"]
+		},
+		"detail": {
+			"type": "string",
+			"name": "Detail",
+			"description": "4x only helps objects the level's creator scaled up a lot. It applies to sheets up to 2048 px; bigger ones stay at 2x.",
+			"default": "2x",
+			"one-of": ["2x", "4x on small sheets"]
+		},
+		"vram-limit": {
+			"type": "int",
+			"name": "Video Memory Limit (GB)",
+			"description": "Stops sharpening more textures past this. Leave room for the game and your recorder.",
+			"default": 6,
+			"min": 1,
+			"max": 20
+		},
+		"compare-key": {
+			"type": "keybind",
+			"name": "Compare Key",
+			"description": "Flips between the original and sharpened textures while you're in a level.",
+			"default": "F8",
+			"category": "gameplay"
+		}
+	}
+}
