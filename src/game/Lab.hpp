@@ -1,0 +1,91 @@
+#pragma once
+// The logger. Hooks report to it; it counts steps, feeds a test's inputs and memory writes in, and writes the log.
+//
+// Log lines (numbers with a dot in the game are raw bits in hex, see src/core/Bits.hpp):
+//   run NAME ...                  start of an attempt
+//   f DT                          a frame starts
+//   s K FLAGS [DT]                step K starts; flags 1 = half step, 2 = last step of the frame; DT only when it changed
+//   b1 u1 q1 p1 c1 e1 NAME=VALUE  player 1's values that changed: after the buttons, after PlayerObject::update, before and
+//                                 after postCollision, after checkCollisions, at the end of the step. 2 = player 2
+//   lb le NAME=VALUE              the same for the layer, after the buttons and at the end of the step
+//   ob UID .. / oe UID ..         the same for a watched object
+//   M1 DWORDS / m1 WHERE OFFSET=DWORD   all of the player's memory once, then every changed word (runs with `raw`)
+//   wr NAME VALUE CLOCK           a test wrote a value; CLOCK = the player's m_totalTime at that moment
+//   anything else                 a call of one of the game's functions, see Hooks.cpp
+#include "core/Attempt.hpp"
+#include "Words.hpp"
+
+namespace lab {
+
+class Lab {
+public:
+    enum class Mode { Off, Test, Record };
+    static constexpr std::size_t LogLimit = 200'000'000;
+
+    static Lab& get();
+
+    Attempt attempt;
+    std::string log;
+    bool passInput = false;    // set while a test presses a key or a mouse button itself
+    int falling[3] = {};       // last logged answer of playerIsFallingBugged per player, -1 = none yet
+
+    Mode mode() const { return m_mode; }
+    bool testing() const { return m_mode == Mode::Test; }
+    bool on() const { return m_mode != Mode::Off; }
+    unsigned channels() const { return m_channels; }
+    // Lines are only written from the run's first interesting step on.
+    bool logging() const { return on() && !(m_channels & Quiet) && attempt.step() >= m_from; }
+    bool logging(Channel channel) const { return on() && (m_channels & channel) && attempt.step() >= m_from; }
+
+    void beginTest(Test const& test, Run const& run, GJBaseGameLayer* layer);
+    void beginRecording(GJBaseGameLayer* layer);
+    void stop();
+
+    GJBaseGameLayer* layer() const { return m_layer; }
+    int who(PlayerObject* player) const {
+        if (!m_layer || !player) return 0;
+        return player == m_layer->m_player1 ? 1 : player == m_layer->m_player2 ? 2 : 0;
+    }
+    Line line(std::string_view tag) { return Line(log, tag); }
+
+    // Called by the hooks, in this order within a frame.
+    void afterReset();
+    void frameStart(float dt);
+    void stepStart(float dt, bool half, bool last);
+    void buttonsDone();
+    void beforeUpdate(PlayerObject* player, float dt);
+    void sample(char const* where, PlayerObject* player);
+    void afterSetVelocity(PlayerObject* player, int type);
+    void frameEnd();
+
+    void seeds(char const* where);
+    // One line about an object, or about all objects of a level. `ask` also calls the game's hitbox getters.
+    void object(GameObject* object, bool ask);
+    void objects(GJBaseGameLayer* layer, bool ask);
+
+private:
+    Mode m_mode = Mode::Off;
+    unsigned m_channels = 0;
+    int m_from = 0;
+    GJBaseGameLayer* m_layer = nullptr;
+    std::vector<GameObject*> m_watched;
+    std::vector<Track<ObjectWords>> m_objectTracks;
+    Track<PlayerWords> m_playerTracks[2];
+    Track<LayerWords> m_layerTrack;
+    std::vector<std::uint32_t> m_memory[2];
+    std::array<double, 64> m_clock {};
+    float m_stepTime = 0;
+    float m_updateTime[2] = {};
+    std::size_t m_queueKept = 0;   // inputs the game itself has not used yet; everything behind them came from the person
+    bool m_open = false;       // a step has started and its end is not logged yet
+    int m_frameFrom = 0;       // steps before this frame
+
+    void begin(Mode mode, GJBaseGameLayer* layer);
+    void write(When when);
+    void endStep();
+    void sampleLayer(char const* tag);
+    void sampleObjects(char const* tag);
+    void sampleMemory(char const* where, PlayerObject* player, int who);
+};
+
+}

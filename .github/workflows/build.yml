@@ -1,0 +1,22 @@
+name: Build Physics Lab
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: geode-sdk/build-geode-mod@main
+        id: build
+        with:
+          target: Win64
+          # The offsets in src/game/Words.cpp and the hooks were checked against exactly these bindings.
+          bindings-ref: 5c9c0e1d905433083053ccf56fb450fae7257414
+      - uses: actions/upload-artifact@v4
+        with:
+          name: physics-lab
+          path: ${{ steps.build.outputs.build-output }}
+          if-no-files-found: error
