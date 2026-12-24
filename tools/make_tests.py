@@ -440,6 +440,49 @@ for m in MODES:
         lp = level([obj(i, 600 * (n + 1), 2) for n, (_, i) in enumerate(PADS)], end=(8000, 15), **mode(m, kA3=mini))
         test(f'REC-pads-{m}{s}', 'REC', f'Reference: every pad, {m}{s}', lp, [run(name, 200, x=600.0 * (n + 1) - 120) for n, (name, _) in enumerate(PADS)])
 
+# ------------------------------------------------------------------------------------------------ found while building the replica
+
+# X1: Moves and Follows do not change the x of triggers and speed portals (shouldLockX is only known from 2.2081).
+SHIFT = lambda *o: level([*o, obj(901, 60, 15, k51=1, k28=90, k29=0, k10=0.2)])
+test('X1-speed', 'X1', 'Speed portal whose group is moved right', SHIFT(obj(202, 450, 45, k57=1)), [run('run', 460)], watch=[1])
+test('X1-touch', 'X1', 'Touch trigger whose group is moved right', SHIFT(obj(1049, 450, 15, k57=1, k11=1, k51=2, k56=0), obj(1, 900, 195, k57=2)), [run('run', 460)], watch=[1, 2])
+test('X1-orb', 'X1', 'Orb whose group is moved right (control)', SHIFT(obj(36, 450, 45, k57=1)), [run('press', 460, [[360, 1], [440, 0]])], watch=[1])
+test('X1-follow', 'X1', 'Follow of a leader at a fractional place', level([obj(1, 300.3, 195.7, k57=1), obj(1, 450, 195, k57=2), obj(202, 600, 195, k57=2), obj(901, 60, 15, k51=1, k28=33.3, k29=21.7, k10=0.5), obj(1347, 60, 45, k51=2, k71=1, k72=0.7, k73=0.3, k10=1)]), [run('run', 400)], watch=[1, 2])
+
+# X2: hit boxes and dash orbs with separate x (131) and y (132) rotation.
+for tag, k in (('plain', {}), ('6', {'k6': 90}), ('131', {'k131': 90, 'k132': -270}), ('skew', {'k131': 90, 'k132': 0}), ('skew45', {'k131': 45, 'k132': 0})):
+    test(f'X2-{tag}', 'X2', f'Gravity portal over the floor, rotation {tag}', level([obj(11, 450, 65, **k)]), [run('run', 420)], log=['obb'])
+for tag, k in (('270', {'k131': 270, 'k132': -90}), ('plain270', {'k6': 270}), ('flip', {'k131': -270, 'k132': 90, 'k5': 1})):
+    test(f'X2-dash-{tag}', 'C6-01', f'Tapped and held dash orb, rotation {tag}', level([obj(1704, 450, 30, **k)], **mode('wave')), [run('hold', 420, [[330, 1], [390, 0]]), run('tap', 420, tap(340, 2))])
+
+# X3: an angled dash through a mode portal.
+for m in MODES:
+    test(f'X3-{m}', 'X3', f'Dash at 30 degrees into a {m} portal', level([obj(1704, 450, 45, k6=-30), obj(PORTAL[m], 600, 110), obj(1, 660, 195, k6=20, k57=3)], kA41=1), [run('hold', 540, [[330, 1], [520, 0]])], log=['obb'])
+
+# X4: a size portal and a turned object right behind it: does the turned test in the same pass see the old or the new size?
+for d in (13, 14, 14.5, 15, 16):
+    test(f'X4-{d}', 'X4', f'Turned gravity portal {d} units behind a size portal', level([obj(101, 450, 45), obj(11, 450 + d, 45, k6=30)], kA41=1), [run('run', 420)], log=['obb'])
+
+# X5: rotated gameplay in a dual.
+test('X5', 'X5', 'Rotate Gameplay in a dual', level([obj(286, 300, 45), obj(2900, 450, 15, k166=3, k167=1)]), [run('run', 460, raw=[345, 349]), run('jump', 460, [[300, 1], [330, 0]])])
+test('X5-2p', 'X5', 'The same with two players', level([obj(286, 300, 45), obj(2900, 450, 15, k166=3, k167=1)], kA10=1), [run('run', 460, [[300, 1], [310, 1, 2], [330, 0], [340, 0, 2]])])
+
+# X6: a group locked to the player's height during a dash of more than 4 units a step, and what player 2 keeps from an earlier dual.
+LOCK = [obj(1, 300, 600, k57=1), obj(901, 60, 15, k51=1, k59=1, k10=20)]
+for w, kA4 in ((0.9, 0), (1.1, 2), (1.6, 4)):
+    test(f'X6-{w}', 'C1-04', f'Locked group during a steep dash at speed {w}', level(LOCK + [obj(1704, 450, 45, k6=-90)], kA4=kA4), [run('hold', first(450, 0.0, w)[0] + 60, [[first(430, 0.0, w)[0], 1], [first(430, 0.0, w)[0] + 40, 0]])], watch=[1])
+test('X6-orb', 'U7-01', 'Orb of an earlier dual', level([obj(286, 300, 45), obj(1751, 345, 60, k57=1, k6=30), obj(287, 360, 45), obj(1049, 400, 15, k51=1, k56=0), obj(286, 750, 45)], kA10=1), [run(f'press at {k}', 620, [[k, 1, 2], [k + 15, 0, 2]]) for k in range(546, 554)])
+
+# X7: steps of 1/2000 s, which a Timewarp of 0.12 makes in the game itself.
+SLOW = obj(1935, 0, 300, k120=0.12)
+PRESSES = [i for a, b in ((150, 420), (700, 760), (1200, 1900), (2300, 2302), (2600, 3100)) for i in ([a, 1], [b, 0])]
+for m in MODES:
+    for mini in (0, 1):
+        test(f'X7-{m}' + ('-mini' if mini else ''), 'X7', f'Steps of 1/2000 s: {m}' + (', mini' if mini else ''), level([SLOW], **mode(m, kA3=mini)), [run('presses', 3600, PRESSES)])
+test('X7-dual', 'X7', 'Steps of 1/2000 s in a dual', level([SLOW, obj(286, 150, 45)], kA10=1), [run('presses', 3600, PRESSES + [[1000, 1, 2], [1500, 0, 2]])])
+test('X7-slope', 'X7', 'Steps of 1/2000 s over ramps', level([SLOW, obj(289, 300, 15), obj(1, 330, 15), obj(291, 600, 15), obj(1, 660, 15)]), [run('run', 5200), run('jump', 5200, [[2100, 1], [2200, 0]])])
+test('X7-things', 'X7', 'Steps of 1/2000 s: pads, orbs, moves', level([SLOW, obj(35, 200, 2), obj(36, 330, 75), obj(1704, 500, 60, k6=-20), obj(1, 800, 105, k57=1), obj(901, 100, 15, k51=1, k28=60, k29=30, k10=0.5)]), [run('presses', 6000, [[2050, 1], [2100, 0], [3150, 1], [3700, 0]])], watch=[1])
+
 # ------------------------------------------------------------------------------------------------ dumps that could crash go last
 
 # Every object id the game knows, loaded like in any level (unknown ids are skipped by the game). 31 = Start Position.
@@ -449,7 +492,18 @@ for n in range(10):
 test('U7-09', 'U7-09', 'Settings of a new level', None, [], special='defaults')
 
 
+def macro_tests(level_file, edges_file):
+    """A level with its macro at 2000 steps per second. LEVEL: the level string without decoration; EDGES: lines STEP DOWN PLAYER(0/1)."""
+    text = open(level_file).read()
+    edges = [[int(a), int(b), int(c) + 1] for a, b, c in (l.split() for l in open(edges_file))]
+    windows = [(0, 4000), (19800, 20000), (39800, 40000), (59800, 60000), (79800, 80000), (99840, 99960), (114320, 114400), (139800, 140000), (152180, 152300), (165000, 165100), (176240, 176420), (199700, 199990)]
+    runs = [run(f'to {b}', b, [e if e[2] == 2 else e[:2] for e in edges if e[0] <= b], fps=30, **({'from': a} if a else {})) for a, b in windows]
+    return [{'id': 'MACRO', 'card': 'MACRO', 'title': 'Oxygen Shotgun with its macro, steps of 1/2000 s', 'level': text, 'runs': runs}]
+
+
 def main():
+    global TESTS
+    if '--macro' in sys.argv: TESTS += macro_tests(*sys.argv[sys.argv.index('--macro') + 1:][:2])
     seen = set()
     for t in TESTS:
         assert t['id'] not in seen, t['id']
@@ -462,7 +516,7 @@ def main():
             for q in r.get('q', []): assert q[0] % 4 == 0, (t['id'], r['n'], q)
     if '--list' in sys.argv:
         for t in TESTS: print(f"{t['id']:28} {t['card']:6} {len(t['runs']):3} runs  {t['title']}")
-    out = os.path.join(HERE, '..', 'resources', 'tests.json')
+    out = sys.argv[sys.argv.index('--out') + 1] if '--out' in sys.argv else os.path.join(HERE, '..', 'resources', 'tests.json')
     with open(out, 'w', encoding='utf-8') as f:
         f.write('{"format":1,"tests":[\n' + ',\n'.join(json.dumps(t, separators=(',', ':'), ensure_ascii=False) for t in TESTS) + '\n]}\n')
     runs = sum(len(t['runs']) for t in TESTS)
