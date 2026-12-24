@@ -520,6 +520,45 @@ test('X7-dual', 'X7', 'Steps of 1/2000 s in a dual', level([SLOW, obj(286, 150, 
 test('X7-slope', 'X7', 'Steps of 1/2000 s over ramps', level([SLOW, obj(289, 300, 15), obj(1, 330, 15), obj(291, 600, 15), obj(1, 660, 15)]), [run('run', 5200), run('jump', 5200, [[2100, 1], [2200, 0]])])
 test('X7-things', 'X7', 'Steps of 1/2000 s: pads, orbs, moves', level([SLOW, obj(35, 200, 2), obj(36, 330, 75), obj(1704, 500, 60, k6=-20), obj(1, 800, 105, k57=1), obj(901, 100, 15, k51=1, k28=60, k29=30, k10=0.5)]), [run('presses', 6000, [[2050, 1], [2100, 0], [3150, 1], [3700, 0]])], watch=[1])
 
+# X8: who takes numbers from the generator of the random triggers. The teleport at x 600 writes its state down; the state after the reset is there too.
+PAIR = [obj(1, 900, 600, k57=5), obj(1, 960, 600, k57=5)]
+FAR = [obj(1, 900, 700, k57=6), obj(1, 960, 700, k57=6)]
+def draws(tag, title, things, **header): test(f'X8-{tag}', 'X8', 'Random numbers taken by ' + title, level(things + [obj(747, 600, 45, k54=0)], **header), [run(f'try {i}', 480) for i in range(2)], log=['rand'])
+draws('nothing', 'nothing', PAIR)
+draws('particles', 'Spawn Particles at a group of two', PAIR + [obj(3608, 150, 15, k51=9, k71=5)])
+draws('particles-one', 'Spawn Particles at a single object', [PAIR[0], obj(3608, 150, 15, k51=9, k71=5)])
+draws('particles-parent', 'Spawn Particles at a group with a parent', [obj(1, 900, 600, k57=5, k34=1), PAIR[1], obj(3608, 150, 15, k51=9, k71=5)])
+draws('range', 'a Spawn with a range', [obj(1268, 150, 15, k51=9, k63=0.1, k556=0.05)])
+for k40 in (0, 1): draws(f'move{k40}', f'a Move to a group, 2.2 Changes {k40}', PAIR + FAR + [obj(901, 150, 15, k51=5, k71=6, k100=1, k10=0)], **({'kA40': 1} if k40 else {}))
+draws('follow', 'an Advanced Follow', PAIR + [obj(3016, 150, 15, k51=5, k138=1, k306=1)])
+draws('follow-speed', 'an Advanced Follow with a start speed', PAIR + [obj(3016, 150, 15, k51=5, k138=1, k306=1, k300=1.0)])
+draws('random', 'a Random trigger with a chance of 100', [obj(1912, 150, 15, k51=9, k71=8, k10=100)])
+
+# X9: the camera's height, which a second Static Camera (without an end) keeps as it is when it begins. The ship's floor hangs on it.
+TARGET, STAY = obj(1, 1500, 300, k57=5), lambda x: obj(1914, x, 300, k71=5, k10=1000)
+HELD = [TARGET, obj(1914, 300, 300, k71=5, k10=0.5)]
+for tag, k in (('jump', {}), ('2s', dict(k10=2)), ('eased', dict(k10=2, k30=1, k85=2)), ('smooth', dict(k10=2, k453=1, k454=0.5)), ('at-once', dict(k10=2, k465=1))):
+    test(f'X9-exit-{tag}', 'X9', f'Leaving a Static Camera, {tag}', level(HELD + [obj(1914, 700, 300, k110=1, **k), STAY(800)], **mode('ship')), [run('fall', 1100), run('hold', 1100, [[560, 1]])])
+UPSTAIRS = lambda y, **k: level([TARGET, obj(2902, 600, 15, k51=2, **k), obj(211, 630, y, k57=2), STAY(660), obj(13, 720, y - 20)])
+# On the ground the screen shows world 0 to 320: at y 290 he is 60 above it, at 320 he is 90 above it, at 410 he is 180 above it.
+for tag, y, k in (('far', 1500, {}), ('ease', 1500, dict(k55=1)), ('ease-400', 400, dict(k55=1)), ('ease-420', 420, dict(k55=1)), ('instant-250', 250, dict(k464=1)), ('250', 250, {}), ('280', 280, {}), ('300', 300, {}), ('315', 315, {}), ('330', 330, {})):
+    test(f'X9-teleport-{tag}', 'X9', f'Camera after a teleport to y {y}, {tag}', UPSTAIRS(y, **k), [run('run', 800)])
+test('X9-rotate', 'X9', 'Camera when rotated gameplay begins and ends', level([TARGET, obj(2902, 300, 15, k51=2), obj(211, 330, 620, k57=2)] + row(315, 615, 585) + [obj(1, 510, y) for y in range(645, 1100, 30)] + row(600, 2000, 885)
+     + [obj(2900, 555, 15, k166=3, k167=1), obj(2900, 555, 945, k166=2, k167=4), obj(1914, 60000, 15, k71=5)], end=(61000, 15)), [run('run', 1100), run('jump', 1100, tap(500, 30))])
+
+# X10: what a Stop trigger reaches, two Rotates of one pair in an old level, a Tap in Dual Mode.
+for tag, slow in (('zoom', obj(1913, 300, 300, k371=0.5, k10=4, k57=5)), ('offset', obj(1916, 300, 300, k29=300, k10=4, k57=5))):
+    for way, stops in (('none', []), ('stop', [(600, 0)]), ('pause', [(600, 1), (900, 2)])):
+        test(f'X10-{tag}-{way}', 'X10', f'Stop trigger on a running {tag} trigger: {way}', level([slow] + [obj(1616, x, 300, k51=5, k580=m) for x, m in stops], **mode('ship')), [run('hold', 1300, [[0, 1]])])
+for way, stops in (('none', []), ('stop', [(600, 0)]), ('pause', [(600, 1), (900, 2)])):
+    test(f'X10-follow-{way}', 'X10', f'Stop trigger on an Advanced Follow: {way}', level([obj(1, 300, 135, k57=1), obj(3016, 150, 15, k51=1, k138=1, k306=1, k57=5)] + [obj(1616, x, 15, k51=5, k580=m) for x, m in stops]), [run('run', 900)], watch=[1])
+for k27 in (0, 1):
+    test(f'X10-rotate-{k27}', 'X10', f'A second Rotate of the same pair, Multi-Rotation {k27}', level([obj(1, 450, 195, k57=1), obj(1, 540, 195, k57=2), obj(1346, 150, 15, k51=1, k71=2, k68=360, k10=4), obj(1346, 450, 15, k51=1, k71=2, k68=90, k10=0.5)], **({'kA27': 1} if k27 else {})),
+         [run('run', 1300)], watch=[1])
+TAPS = lambda **k: level(row(15, 1800, 255) + [obj(211, 900, 300, k57=1), obj(1595, 60, 15, k51=1, k82=0, **k)], kA8=1, kA10=1)
+for tag, k in (('both', {}), ('player1', dict(k198=1)), ('player2', dict(k198=2)), ('dual', dict(k89=1)), ('dual-player1', dict(k89=1, k198=1))):
+    test(f'X10-tap-{tag}', 'X10', f'Whose press a Tap trigger hears: {tag}', TAPS(**k), [run('presses', 700, tap(200, 4) + tap(320, 4, 2) + tap(440, 4) + tap(440, 4, 2))], watch=[1])
+
 # ------------------------------------------------------------------------------------------------ dumps that could crash go last
 
 # Every object id the game knows, loaded like in any level (unknown ids are skipped by the game). 31 = Start Position.
