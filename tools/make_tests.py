@@ -501,8 +501,21 @@ def macro_tests(level_file, edges_file):
     return [{'id': 'MACRO', 'card': 'MACRO', 'title': 'Oxygen Shotgun with its macro, steps of 1/2000 s', 'level': text, 'runs': runs}]
 
 
+def route_test(name, title, level_file, edges_file, watch_file, end):
+    """A whole level with a known route at 240 steps per second. EDGES: lines edge=STEP,DOWN,PLAYER or input=STEP,MASK; WATCH: groups of objects to log."""
+    edges, held = [], 0
+    for line in open(edges_file):
+        key, _, value = line.strip().partition('=')
+        n = [int(v) for v in value.split(',')] if key in ('edge', 'input') else []
+        if key == 'edge': edges.append([n[0], n[1]] + ([2] if n[2] == 2 else []))
+        elif key == 'input' and (n[1] & 1) != held: held = n[1] & 1; edges.append([n[0], held])
+    return [{'id': name, 'card': 'MACRO', 'title': title, 'level': open(level_file).read(), 'watch': [int(g) for g in open(watch_file).read().split()], 'runs': [run('whole', int(end), [e for e in edges if e[0] <= int(end)])]}]
+
+
 def main():
     global TESTS
+    for i, a in enumerate(sys.argv):
+        if a == '--route': TESTS += route_test(*sys.argv[i + 1:i + 7])
     if '--macro' in sys.argv: TESTS += macro_tests(*sys.argv[sys.argv.index('--macro') + 1:][:2])
     seen = set()
     for t in TESTS:
