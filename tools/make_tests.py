@@ -325,6 +325,28 @@ for tag, k in (('mode0', {}), ('mode1', dict(k367=1, k334=1.0)), ('mode2', dict(
                ('mode2-steer', dict(k367=2, k298=3.0, k316=0.5)), ('mode0-xonly', dict(k306=1)), ('mode0-yonly', dict(k307=1))):
     test(f'U7-06-{tag}', 'U7-06', f'Advanced Follow, {tag}', AF(**k), [run('no jump', 600), run('one jump', 600, tap(200))], watch=[1], log=['rand'])
 
+# Keyframes: how the game builds a path from the points has no readable source, so each option is measured alone
+def KF(points, block=None, **trigger):
+    out = [obj(1, 450, 135, k57=1) if block is None else block]
+    for i, (x, y, k) in enumerate(points): out.append(obj(3032, x, y, **{**dict(k57=2, k51=1, k373=1, k30=1, k85=2, k10=0.5, k379=1, k524=1), **({'k374': i} if i else {}), **k}))
+    return level(out + [obj(3033, 150, 15, **{**dict(k76=2, k520=1, k521=1, k545=1, k522=1, k523=1, k546=1), **trigger})])
+LINE = [(450, 300, {}), (510, 330, {}), (570, 270, {}), (600, 360, {})]
+def each(**k): return [(x, y, dict(o, **k)) for x, y, o in LINE]
+for tag, points, trigger in (('two', LINE[:2], {}), ('line', LINE, {}), ('curve', each(k378=1), {}), ('curve-first', [(450, 300, dict(k378=1))] + LINE[1:], {}),
+                             ('loop', [(450, 300, dict(k376=1))] + LINE[1:], {}), ('curve-loop', [(450, 300, dict(k378=1, k376=1))] + [(x, y, dict(k378=1)) for x, y, _ in LINE[1:]], {}),
+                             ('reference', [LINE[0], (510, 330, dict(k375=1)), LINE[2], LINE[3]], {}), ('proximity', each(k377=1), {}), ('turn', [(x, y, dict(k6=a)) for (x, y, _), a in zip(LINE, (0, 90, 200, 30))], {}),
+                             ('scale', [(x, y, dict(k128=a, k129=a)) for (x, y, _), a in zip(LINE, (1, 2, 0.5, 1.5))], {}), ('mods', LINE, dict(k520=2, k521=0.5, k545=2)), ('target', LINE, dict(k51=1)), ('centre', LINE, dict(k51=1, k71=1))):
+    test(f'T7-113-{tag}', 'T7-113', f'Keyframes, {tag}', KF(points, **trigger), [run('run', 760)], watch=[1])
+for way in (0, 1, 2): test(f'T7-113-time{way}', 'T7-113', f'Keyframes, time mode {way}', KF([(x, y, dict(k10=t, k379=way)) for (x, y, _), t in zip(LINE, (0.5, 1, 0.25, 0.5))]), [run('run', 760)], watch=[1])
+for ease in (0, 1, 4, 18): test(f'T7-113-ease{ease}', 'T7-113', f'Keyframes, easing {ease}', KF(each(k30=ease)), [run('run', 760)], watch=[1])
+
+# Edit Advanced Follow
+for tag, k in (('velocity', dict(k566=0.5, k568=2)), ('stop', dict(k566=0, k568=0)), ('push', dict(k566=1, k568=1, k300=3, k563=90))):
+    test(f'U7-06-edit-{tag}', 'U7-06', f'Edit Advanced Follow, {tag}', level([obj(1, 300, 135, k57=1), obj(3016, 150, 15, k51=1, k138=1, k367=1, k334=1.0), obj(3660, 450, 15, k51=1, **k)]), [run('run', 600)], watch=[1], log=['rand'])
+test('U7-06-retarget', 'U7-06', 'Change Advanced Follow target', level([obj(1, 300, 135, k57=1), obj(1, 900, 300, k57=2), obj(3016, 150, 15, k51=1, k138=1, k57=3, k361=20), obj(3661, 450, 15, k51=3, k71=2)]), [run('run', 600)], watch=[1, 2])
+test('U7-06-group', 'U7-06', 'Advanced Follow of a group', level([obj(1, 300, 135, k57=1), obj(1, 900, 300, k57=2), obj(3016, 150, 15, k51=1, k71=2, k361=20)]), [run('run', 600)], watch=[1, 2])
+test('U7-06-range', 'U7-06', 'Advanced Follow with a reach', level([obj(1, 450, 135, k57=1), obj(3016, 150, 15, k51=1, k138=1, k308=150, k361=10)]), [run('run', 600)], watch=[1])
+
 DM = dict(k51=1, k71=2, k10=1)
 B12 = [obj(1, 450, 105, k57=1), obj(1, 600, 195, k57=2)]
 test('U7-07-a', 'U7-07', 'Move in direction mode', level(B12 + [obj(901, 150, 15, k394=1, k396=90, **DM)]), [run('run', 500)], watch=[1, 2])
