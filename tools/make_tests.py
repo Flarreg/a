@@ -340,6 +340,21 @@ for tag, points, trigger in (('two', LINE[:2], {}), ('line', LINE, {}), ('curve'
 for way in (0, 1, 2): test(f'T7-113-time{way}', 'T7-113', f'Keyframes, time mode {way}', KF([(x, y, dict(k10=t, k379=way)) for (x, y, _), t in zip(LINE, (0.5, 1, 0.25, 0.5))]), [run('run', 760)], watch=[1])
 for ease in (0, 1, 4, 18): test(f'T7-113-ease{ease}', 'T7-113', f'Keyframes, easing {ease}', KF(each(k30=ease)), [run('run', 760)], watch=[1])
 
+# What the replica has no source for: aiming and dynamic Rotates, dynamic Moves, camera locks, skewed Scales, Areas around other points
+A3 = [obj(1, 450, 135, k57=1), obj(1, 540, 135, k57='1.4'), obj(1, 450, 135, k57=2), obj(1, 750, 285, k57=3)]
+UP = obj(901, 210, 45, k51=3, k28=0, k29=-120, k10=1)
+def lack(tag, card, title, things, end=600, watch=(1, 2, 3), **header): test(f'{card}-{tag}', card, title, level(things, **header), [run('run', end), run('one jump', end, tap(200))], watch=list(watch))
+for tag, k in (('aim', dict(k100=1, k401=3)), ('aim-player', dict(k100=1, k138=1)), ('aim-offset', dict(k100=1, k401=3, k402=45)), ('follow', dict(k394=1, k401=3)), ('aim-slow', dict(k100=1, k401=3, k10=1, k30=1, k85=2)),
+               ('dynamic', dict(k100=1, k397=1, k401=3, k10=2)), ('dynamic-player', dict(k100=1, k397=1, k138=1, k10=2)), ('dynamic-ease', dict(k100=1, k397=1, k401=3, k10=2, k403=10)),
+               ('dynamic-forever', dict(k100=1, k397=1, k138=1, k10=-1)), ('dynamic-follow', dict(k394=1, k397=1, k138=1, k10=2)), ('dynamic-limits', dict(k100=1, k397=1, k138=1, k10=-1, k516=1, k518=3))):
+    lack('rotate-' + tag, 'U7-07', 'Rotate, ' + tag, A3 + [UP, obj(1346, 150, 15, **{**dict(k51=1, k71=2, k10=0), **k})])
+for tag, k in (('player', dict(k138=1, k10=1)), ('player-slow', dict(k138=1, k10=3, k403=20)), ('forever', dict(k138=1, k10=-1, k403=10)), ('x', dict(k71=3, k10=2, k101=1)), ('y', dict(k71=3, k10=2, k101=2)), ('ease', dict(k71=3, k10=2, k30=1, k85=2)), ('far', dict(k71=3, k10=2, k394=1, k100=0, k396=60))):
+    lack('dynamic-' + tag, 'U7-07', 'Dynamic Move, ' + tag, A3 + [UP, obj(901, 150, 15, **{**dict(k51=1, k100=1, k397=1), **k})])
+for tag, k, more in (('x', dict(k141=1), []), ('y', dict(k142=1), []), ('x-half', dict(k141=1, k143=0.5), []), ('zoom', dict(k141=1, k142=1), [obj(1913, 300, 15, k371=0.7, k10=1)]), ('offset', dict(k141=1, k142=1), [obj(1916, 300, 15, k28=30, k29=30, k10=1)])):
+    lack('camera-' + tag, 'T7-90', 'Move locked to the camera, ' + tag, A3 + more + [obj(1, 330 + 30 * i, 15 + 30 * i) for i in range(5)] + [obj(901, 150, 15, **{**dict(k51=1, k10=1.5, k143=1, k144=1), **k})])
+for tag, k in (('skew-x', dict(k450=30)), ('skew-y', dict(k451=30)), ('only-move', dict(k150=2, k151=2, k133=1)), ('relative-turn', dict(k150=2, k151=1, k452=1)), ('relative-scale', dict(k150=2, k151=2, k577=1))):
+    lack('scale-' + tag, 'U7-07', 'Scale, ' + tag, [obj(1, 450, 135, k57=1), obj(1, 540, 135, k57=1, k6=30), obj(1, 480, 165, k57=2, k6=45), obj(2067, 150, 15, **{**dict(k51=1, k71=2, k150=1, k151=1, k10=1), **k})])
+
 # Edit Advanced Follow
 for tag, k in (('velocity', dict(k566=0.5, k568=2)), ('stop', dict(k566=0, k568=0)), ('push', dict(k566=1, k568=1, k300=3, k563=90))):
     test(f'U7-06-edit-{tag}', 'U7-06', f'Edit Advanced Follow, {tag}', level([obj(1, 300, 135, k57=1), obj(3016, 150, 15, k51=1, k138=1, k367=1, k334=1.0), obj(3660, 450, 15, k51=1, **k)]), [run('run', 600)], watch=[1], log=['rand'])
