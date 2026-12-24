@@ -7,6 +7,8 @@ on:
 jobs:
   build:
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: geode-sdk/build-geode-mod@main
@@ -20,3 +22,15 @@ jobs:
           name: physics-lab
           path: ${{ steps.build.outputs.build-output }}
           if-no-files-found: error
+      # The mod alone on a branch of its own, replaced by every build: it can be downloaded there without signing in.
+      - name: Save the mod on the branch physics-lab-download
+        shell: bash
+        env:
+          BUILD: ${{ steps.build.outputs.build-output }}
+        run: |
+          tree=$(for file in "$(cygpath "$BUILD")"/*.geode; do
+            printf '100644 blob %s\t%s\n' "$(git hash-object -w --no-filters "$file")" "$(basename "$file")"
+          done | git mktree)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git push --force origin "$(git commit-tree "$tree" -m "Physics Lab built from ${GITHUB_SHA::7}"):refs/heads/physics-lab-download"
