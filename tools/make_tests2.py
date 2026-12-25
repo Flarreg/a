@@ -354,6 +354,13 @@ def gaps():
             for m in ('cube', 'ship', 'ball', 'spider'):
                 things = row(450, 900, 75, k57=1) + row(450, 900, 15 if m == 'cube' else 165, k57=2) + [obj(901, 380, 700, k51=1, k28=0, k29=dy, k10=d)]
                 test(f'G-squeeze-{m}-{tag}-{speed}', 'GAP', f'{m} between a still and a moving row, {tag}, speed {speed}', level(things, **mode(m, kA4=SPEEDS[speed][0], kA31=int(speed > 1))), [run('run', at(900, 0.0, speed), tap(at(400, 0.0, speed), 20), death='pass')], watch=[1], log=['frames', 'ends'], every=4)
+    # T9-31: he rides a block that sinks and walks on over one that only slides, a little below his feet: is that one ground as well?
+    for m in ('cube', 'robot', 'ball', 'spider'):
+        for below in (-0.3, 0.2, 0.7, 1.1, 1.6):
+            for slide in (20, -20):
+                if m != 'cube' and (slide < 0 or below not in (0.2, 0.7, 1.1)): continue
+                things = row(0, 270, 45) + row(300, 390, 45, k57=1) + row(420, 540, 45 - 3.85 - below, k57=2) + [obj(901, 300, 700, k51=1, k28=0, k29=-10, k10=1), obj(901, 270, 700, k51=2, k28=slide, k29=0, k10=1)]
+                test(f'G-aside-{m}-{below}-{"right" if slide > 0 else "left"}', 'T9-31', f'{m}: from a block that sinks to one that slides {"right" if slide > 0 else "left"}, {below} below', level(things, **mode(m)), [run('walk', 460, y=165.0, death='pass')], watch=[1, 2], log=['frames', 'ends'], every=4)
     # an End that is not at the end, and what a player who wins looks like
     test('G-end', 'GAP', 'The end of a short level, by itself and in a dual', level(end=(700, 300)), [run('run', 900), run('jumping', 900, tap(300, 40) + tap(600, 60)), run('once more', 900)], log=['frames', 'ends'])
     test('G-end-dual', 'GAP', 'The same in a dual', level(row(0, 600, 315), end=(700, 600), kA8=1), [run('run', 900, death='pass'), run('once more', 900, death='pass')], log=['frames', 'ends'])
