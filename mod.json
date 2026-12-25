@@ -5,7 +5,7 @@
 	},
 	"id": "flarreg.physics-lab",
 	"name": "Physics Lab",
-	"version": "v0.1.0",
+	"version": "v0.2.0",
 	"developer": "Flarreg",
 	"description": "Measures the game's physics: runs test levels by itself and logs every step",
 	"tags": ["developer", "utility", "offline"],

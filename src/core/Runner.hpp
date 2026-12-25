@@ -44,8 +44,8 @@ public:
     enum class Phase { Off, Next, Loading, Running, Leaving, Special };
 
     static constexpr double FrameBudget = 0.012;     // seconds of game updates per drawn frame
-    static constexpr double LoadLimit = 40;
-    static constexpr double LeaveLimit = 20;
+    static constexpr double LoadLimit = 240;        // whole levels have more than 200,000 objects
+    static constexpr double LeaveLimit = 60;
     static constexpr int StallFrames = 1200;         // frames without a new step
 
     Runner(Game& game) : m_game(game) {}

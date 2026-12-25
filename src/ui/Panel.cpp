@@ -30,7 +30,7 @@ class PanelPopup final : public Popup {
         bool const complete = status.total > 0 && status.done == status.total;
 
         std::string head = fmt::format("{} tests", status.total);
-        std::string more = "Takes a few minutes. The screen stays covered while they run.";
+        std::string more = "Takes 10 to 20 minutes. The screen stays covered while they run.";
         char const* button = "Run Tests";
         if (!status.problem.empty()) {
             head = "The tests can't run";
