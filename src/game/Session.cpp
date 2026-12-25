@@ -194,6 +194,7 @@ void Session::restart(Test const& test, Run const& run) {
         if (test.log & Long) lab.objectNumbers(play);
         else lab.objects(play, false);
         m_firstRun = false;
+        lab.newLevel();
     }
     if (auto* ui = play->m_uiLayer) {
         ui->m_p1Jumping = run.held;

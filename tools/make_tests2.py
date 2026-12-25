@@ -208,7 +208,7 @@ def rules():
                 things = goal + [obj(3022, 300, 15, **k, **more)] + ([obj(1268, 280, 300, k51=9)] if how == 'spawned' else [])
                 test(f'N-teleport-{tag}-{how}{"-dual" if dual else ""}', 'NEW', f'Teleport trigger, {tag}, {how}{", in a dual" if dual else ""}', level(things, **mode('ship', kA8=dual)), [run('press', 330, tap(200, 25), death='pass')], log=['frames', 'rand', 'sums'], every=4, **{'watch': [2]})
         for where in (45, 75):
-            test(f'N-orb-{tag}-{where}', 'NEW', f'Teleport orb at {where}, {tag}', level(goal + [obj(3027, 300, where, **k)]), [run('press', 330, tap(215, 15), death='pass'), run('hold', 330, [[190, 1], [260, 0]], death='pass'), run('late', 330, tap(236, 3), death='pass')], log=['frames', 'rand', 'sums'], every=4)
+            test(f'N-orb-{tag}-{where}', 'NEW', f'Teleport orb at {where}, {tag}', level(goal + [obj(3027, 300, where, **k)]), [run('press', 330, tap(215, 15), death='pass'), run('hold', 330, [[190, 1], [260, 0]], death='pass'), run('late', 330, tap(236, 3), death='pass')] if where == 45 else [run('in the air', 330, tap(185, 4) + tap(222, 8), death='pass'), run('later', 330, tap(185, 4) + tap(238, 4), death='pass'), run('on the way up', 330, tap(200, 3) + tap(212, 30), death='pass')], log=['frames', 'rand', 'sums'], every=4)
     for oid in (35, 67, 140, 1332, 3005):
         for turn in (0, 90, 180, 270):
             for m in ('cube', 'ball', 'wave'):
@@ -355,8 +355,8 @@ def gaps():
                 things = row(450, 900, 75, k57=1) + row(450, 900, 15 if m == 'cube' else 165, k57=2) + [obj(901, 380, 700, k51=1, k28=0, k29=dy, k10=d)]
                 test(f'G-squeeze-{m}-{tag}-{speed}', 'GAP', f'{m} between a still and a moving row, {tag}, speed {speed}', level(things, **mode(m, kA4=SPEEDS[speed][0], kA31=int(speed > 1))), [run('run', at(900, 0.0, speed), tap(at(400, 0.0, speed), 20), death='pass')], watch=[1], log=['frames', 'ends'], every=4)
     # an End that is not at the end, and what a player who wins looks like
-    test('G-end', 'GAP', 'The end of a short level, by itself and in a dual', level(end=(700, 15)), [run('run', 900), run('jumping', 900, tap(300, 40) + tap(600, 60)), run('once more', 900)], log=['frames', 'ends'])
-    test('G-end-dual', 'GAP', 'The same in a dual', level(row(0, 600, 315), end=(700, 15), kA8=1), [run('run', 900, death='pass'), run('once more', 900, death='pass')], log=['frames', 'ends'])
+    test('G-end', 'GAP', 'The end of a short level, by itself and in a dual', level(end=(700, 300)), [run('run', 900), run('jumping', 900, tap(300, 40) + tap(600, 60)), run('once more', 900)], log=['frames', 'ends'])
+    test('G-end-dual', 'GAP', 'The same in a dual', level(row(0, 600, 315), end=(700, 600), kA8=1), [run('run', 900, death='pass'), run('once more', 900, death='pass')], log=['frames', 'ends'])
     # a spider and a cube on slabs that carry them
     for m in MODES:
         test(f'G-lift-{m}', 'GAP', f'{m} on a platform that goes up, down and aside', level([obj(1, 300, 15, k57=1, k128=60, k129=1), obj(901, 200, 700, k51=1, k29=60, k28=0, k10=0.7, k30=2, k85=2), obj(901, 500, 700, k51=1, k29=-90, k28=0, k10=0.4), obj(901, 700, 700, k51=1, k28=120, k29=0, k10=0.5), obj(1346, 850, 700, k51=1, k68=90, k10=0.5)], **mode(m)),

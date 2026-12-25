@@ -13,7 +13,8 @@
 //   M1 DWORDS / m1 WHERE OFFSET=DWORD   all of the player's memory once, then every changed word (runs with `raw`)
 //   h SUM                         instead of all values: a checksum of them at the end of the step (runs with `sums`)
 //   each N                        … only after every Nth step
-//   blk K SUM ..                  after step K: a checksum of where every 256 objects of the line `grouped` are (tests with `blocks`)
+//   blk K SUM .., blt K SUM ..    after step K: for every 256 objects of the line `grouped` a checksum of place and switch, and one of turn and size (tests with `blocks`)
+//   grp UID X Y ROT SX SY OFF     the same objects in full, at the first reset of a loaded level
 //   rnd K STATE                   the generator of the random triggers at the same moment
 //   objs uUID ID ID ..            all objects of a level that is too big for a line each: their object ids; uUID = the unique id of the next one,
 //                                 if it does not follow the last. With x and y for the id 38, which the game adds
@@ -48,6 +49,7 @@ public:
     bool ending() const { return on() && !(m_channels & Quiet) && attempt.step() >= m_from; }
     bool logging(Channel channel) const { return on() && (m_channels & channel) && attempt.step() >= m_from; }
 
+    void newLevel() { m_blocksKnown = false; }
     void beginTest(Test const& test, Run const& run, GJBaseGameLayer* layer);
     void beginRecording(GJBaseGameLayer* layer);
     void stop();
@@ -91,6 +93,7 @@ private:
     float m_updateTime[2] = {};
     std::vector<GameObject*> m_blocks;      // grouped objects that are no decoration, in the level's order
     int m_blocksEvery = 0, m_every = 1, m_sumEach = 1;
+    bool m_blocksKnown = false;     // have they been written in full since the level was loaded?
     std::size_t m_given = 0;       // how many of the run's queued inputs the game has got
     bool m_firstGiven = false;     // and those of step 0
     std::size_t m_queueKept = 0;   // inputs the game itself has not used yet; everything behind them came from the person

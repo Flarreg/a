@@ -181,23 +181,30 @@ void Lab::sumStep() {
 }
 
 void Lab::sumBlocks() {
-    log += "blk ";
-    log += std::to_string(attempt.step());
-    for (std::size_t i = 0; i < m_blocks.size(); i += 256) {
-        Sum sum;
-        for (std::size_t k = i; k < std::min(i + 256, m_blocks.size()); ++k) {
-            auto* o = m_blocks[k];
-            sum.add(bitsOf(o->m_positionX));
-            sum.add(bitsOf(o->m_positionY));
-            sum.add(bitsOf(o->m_fRotationX));
-            sum.add(bitsOf(o->m_scaleX));
-            sum.add(bitsOf(o->m_scaleY));
-            sum.add(o->m_isGroupDisabled);
+    // Places and switches in one line, turns and sizes in another: if one of them is written down differently here and there, the other still tells.
+    for (bool const places : { true, false }) {
+        log += places ? "blk " : "blt ";
+        log += std::to_string(attempt.step());
+        for (std::size_t i = 0; i < m_blocks.size(); i += 256) {
+            Sum sum;
+            for (std::size_t k = i; k < std::min(i + 256, m_blocks.size()); ++k) {
+                auto* o = m_blocks[k];
+                if (places) {
+                    sum.add(bitsOf(o->m_positionX));
+                    sum.add(bitsOf(o->m_positionY));
+                    sum.add(o->m_isGroupDisabled);
+                }
+                else {
+                    sum.add(bitsOf(o->m_fRotationX));
+                    sum.add(bitsOf(o->m_scaleX));
+                    sum.add(bitsOf(o->m_scaleY));
+                }
+            }
+            log += ' ';
+            putHex(log, sum.done(), 8);
         }
-        log += ' ';
-        putHex(log, sum.done(), 8);
+        log += '\n';
     }
-    log += '\n';
     line("rnd") << attempt.step() << static_cast<std::uint32_t>(*reinterpret_cast<std::uint64_t*>(base::get() + 0x90bf68));
 }
 
@@ -234,6 +241,10 @@ void Lab::afterReset() {
     for (auto const& b : m_layer->m_queuedButtons) line("queued") << static_cast<int>(b.m_button) << b.m_isPush << b.m_isPlayer2 << b.m_timestamp;
     if (testing() || logging(Rand)) seeds("reset");
     if (m_channels & Vary) amounts(false);
+    // What those checksums are made of, once in full
+    if (!m_blocks.empty() && !std::exchange(m_blocksKnown, true)) {
+        for (auto* o : m_blocks) line("grp") << uid(o) << o->m_positionX << o->m_positionY << o->m_fRotationX << o->m_scaleX << o->m_scaleY << o->m_isGroupDisabled;
+    }
     sample("b", m_layer->m_player1);
     if (m_layer->m_gameState.m_isDualMode) sample("b", m_layer->m_player2);
     sampleLayer("lb");
