@@ -68,8 +68,12 @@ void Runner::next() {
 void Runner::beginRun() {
     auto const& test = m_suite.tests[m_index];
     // The heading is on disk before the attempt starts, so a crash shows which attempt it was.
+    double const loaded = m_game.clock() - m_since;
+    m_began = m_game.clock();
     m_game.restart(test, test.runs[m_run]);
-    m_game.store(test.id, m_game.takeLog());
+    auto text = m_game.takeLog();
+    if (m_phase == Phase::Loading) text += "loaded " + std::to_string(loaded) + '\n';
+    m_game.store(test.id, text);
     m_stall = 0;
     m_lastStep = -1;
     to(Phase::Running);
@@ -78,6 +82,7 @@ void Runner::beginRun() {
 void Runner::endRun(char const* note) {
     auto const& test = m_suite.tests[m_index];
     auto text = m_game.takeLog();
+    text += "took " + std::to_string(m_game.clock() - m_began) + '\n';
     text += "end ";
     text += note;
     text += '\n';

@@ -32,6 +32,45 @@ CodeSection gameCode() {
     return code;
 }
 
+double* pageBehind(std::uint8_t const* image, std::uint32_t size) {
+    // An instruction reaches 2 GB: the first free page behind the game.
+    auto const from = (reinterpret_cast<std::uintptr_t>(image) + size + 0xffff) & ~std::uintptr_t(0xffff);
+    for (std::uintptr_t at = from; at < from + 0x60000000; at += 0x10000) {
+        if (auto* page = VirtualAlloc(reinterpret_cast<void*>(at), 4096, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)) return static_cast<double*>(page);
+    }
+    return nullptr;
+}
+
+bool pointAt(std::uint8_t* instruction, double const* number) {
+    auto const way = reinterpret_cast<std::uint8_t const*>(number) - (instruction + 8);
+    auto const short_ = static_cast<std::int32_t>(way);
+    DWORD old = 0;
+    if (short_ != way || !VirtualProtect(instruction + 4, 4, PAGE_EXECUTE_READWRITE, &old)) return false;
+    std::memcpy(instruction + 4, &short_, 4);
+    VirtualProtect(instruction + 4, 4, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), instruction, 8);
+    return true;
+}
+
+bool setStepRate(double tps) {
+    // mulsd xmm7, [1/240] in getModifiedDelta and mulsd xmm1, [4.0] in update, both seen in the user's own 2.2091 (test CONST)
+    struct Site { std::uint32_t at; std::uint8_t code[4]; std::uint32_t number; };
+    static constexpr Site sites[] = { { 0x340671, { 0xf2, 0x0f, 0x59, 0x3d }, 0x835040 }, { 0x340900, { 0xf2, 0x0f, 0x59, 0x0d }, 0x8352f0 } };
+    static double* own = nullptr;
+    static bool on = false;
+    if (tps <= 0 && !on) return true;
+    auto const code = gameCode();
+    if (!code.image || code.imageSize < 0x840000) return false;
+    auto* image = const_cast<std::uint8_t*>(code.image);
+    for (auto const& s : sites) if (std::memcmp(image + s.at, s.code, sizeof s.code) != 0) return false;
+    if (!own && !(own = pageBehind(image, code.imageSize))) return false;
+    on = tps > 0;
+    if (on) { own[0] = 1.0 / tps; own[1] = tps / 60.0; }
+    bool done = true;
+    for (int i = 0; i < 2; ++i) done &= pointAt(image + sites[i].at, on ? own + i : reinterpret_cast<double const*>(image + sites[i].number));
+    return done;
+}
+
 std::string windowsName() {
     auto* ntdll = GetModuleHandleA("ntdll.dll");
     auto* version = ntdll ? reinterpret_cast<char const* (*)()>(reinterpret_cast<void*>(GetProcAddress(ntdll, "wine_get_version"))) : nullptr;

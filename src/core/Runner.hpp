@@ -69,6 +69,7 @@ private:
     std::size_t m_index = 0;
     std::size_t m_run = 0;
     double m_since = 0;
+    double m_began = 0;          // clock at the start of the attempt
     std::string m_result;
     int m_stall = 0;
     int m_lastStep = -1;

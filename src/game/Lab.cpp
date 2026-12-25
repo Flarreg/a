@@ -3,6 +3,7 @@
 #include <Geode/cocos/robtop/keyboard_dispatcher/CCKeyboardDispatcher.h>
 
 #include <algorithm>
+#include <unordered_map>
 
 using namespace geode::prelude;
 
@@ -26,7 +27,9 @@ void Lab::begin(Mode mode, GJBaseGameLayer* layer) {
     m_clock = {};
     m_stepTime = 0;
     m_updateTime[0] = m_updateTime[1] = 0;
-    m_queueKept = 0;
+    m_queueKept = m_given = 0;
+    m_firstGiven = false;
+    m_blocks.clear();
     m_open = false;
     falling[1] = falling[2] = -1;
 }
@@ -37,6 +40,15 @@ void Lab::beginTest(Test const& test, Run const& run, GJBaseGameLayer* layer) {
     m_channels = test.log;
     if (run.from > 0) m_from = run.from;
     line("run") << run.name;
+    if (!test.blocks.empty()) {
+        std::unordered_map<int, GameObject*> byId;
+        for (auto* object : CCArrayExt<GameObject*>(layer->m_objects)) if (object) byId.emplace(uid(object), object);
+        for (int const id : test.blocks) {
+            auto const it = byId.find(id);
+            m_blocks.push_back(it == byId.end() ? nullptr : it->second);
+        }
+        m_blocksEvery = test.blocksEvery;
+    }
     if (test.watch.empty()) return;
     for (auto* object : CCArrayExt<GameObject*>(layer->m_objects)) {
         if (!object || !object->m_groups) continue;
@@ -61,6 +73,7 @@ void Lab::stop() {
     m_layer = nullptr;
     m_watched.clear();
     m_objectTracks.clear();
+    m_blocks.clear();
     attempt.end();
 }
 
@@ -69,7 +82,7 @@ void Lab::stop() {
 void Lab::sample(char const* where, PlayerObject* player) {
     int const n = who(player);
     // A recording only keeps the end of every step.
-    if (!n || !logging() || (m_mode == Mode::Record && *where != 'e')) return;
+    if (!n || !(m_channels & Long ? ending() && *where == 'e' : logging()) || (m_mode == Mode::Record && *where != 'e')) return;
     std::array<std::uint64_t, PlayerWords> now;
     readPlayer(player, now);
     std::string const tag = std::string(where) + static_cast<char>('0' + n);
@@ -112,7 +125,7 @@ void Lab::sampleMemory(char const* where, PlayerObject* player, int n) {
 }
 
 void Lab::sampleLayer(char const* tag) {
-    if (!logging()) return;
+    if (!(m_channels & Long ? ending() && tag[1] == 'e' : logging())) return;
     std::array<std::uint64_t, LayerWords> now;
     readLayer(m_layer, now);
     m_layerTrack.log(log, tag, layerWords, now);
@@ -125,6 +138,66 @@ void Lab::sampleObjects(char const* tag) {
         readObject(m_watched[i], now);
         m_objectTracks[i].log(log, std::string(tag) + ' ' + std::to_string(uid(m_watched[i])), objectWords, now);
     }
+}
+
+namespace {
+
+// FNV over whole 64-bit words, folded to 32 bits
+struct Sum {
+    std::uint64_t h = 14695981039346656037ull;
+    void add(std::uint64_t v) { h = (h ^ v) * 1099511628211ull; h ^= h >> 29; }
+    std::uint32_t done() const { return static_cast<std::uint32_t>(h ^ h >> 32); }
+};
+
+// What the replica has no value for, or only sometimes. They are still in the values written every `SumsFull` steps.
+bool inSum(std::string_view word) {
+    static constexpr std::string_view out[] = { "slotD", "camOffY", "camX", "camY", "flyY", "portalY", "centerY", "staticY", "dualStatic", "levelTop", "portal1", "portal2", "timeScale" };
+    return std::ranges::find(out, word) == std::end(out);
+}
+
+template <std::size_t N>
+void addAll(Sum& sum, std::array<Word, N> const& words, std::array<std::uint64_t, N> const& now) {
+    for (std::size_t i = 0; i < N; ++i) if (inSum(words[i].name)) sum.add(now[i]);
+}
+
+}
+
+void Lab::sumStep() {
+    Sum sum;
+    std::array<std::uint64_t, PlayerWords> now;
+    readPlayer(m_layer->m_player1, now);
+    addAll(sum, playerWords, now);
+    if (m_layer->m_gameState.m_isDualMode) {
+        readPlayer(m_layer->m_player2, now);
+        addAll(sum, playerWords, now);
+    }
+    std::array<std::uint64_t, LayerWords> layer;
+    readLayer(m_layer, layer);
+    addAll(sum, layerWords, layer);
+    log += "h ";
+    putHex(log, sum.done(), 8);
+    log += '\n';
+}
+
+void Lab::sumBlocks() {
+    log += "blk ";
+    log += std::to_string(attempt.step());
+    for (std::size_t i = 0; i < m_blocks.size(); i += 64) {
+        Sum sum;
+        for (std::size_t k = i; k < std::min(i + 64, m_blocks.size()); ++k) {
+            auto* o = m_blocks[k];
+            if (!o) { sum.add(0); continue; }
+            sum.add(bitsOf(o->m_positionX));
+            sum.add(bitsOf(o->m_positionY));
+            sum.add(bitsOf(o->m_fRotationX));
+            sum.add(bitsOf(o->m_scaleX));
+            sum.add(bitsOf(o->m_scaleY));
+            sum.add(o->m_isGroupDisabled);
+        }
+        log += ' ';
+        putHex(log, sum.done(), 8);
+    }
+    log += '\n';
 }
 
 // ---- the attempt ----
@@ -145,6 +218,7 @@ void Lab::afterReset() {
             player->m_position = at;
         }
         if (run.seed) *reinterpret_cast<std::uint64_t*>(base::get() + 0x90bff0) = *run.seed;
+        if (run.triggerSeed) *reinterpret_cast<std::uint64_t*>(base::get() + 0x90bf68) = *run.triggerSeed;
         // How the game cuts frame times into steps, asked directly; the hook of getModifiedDelta logs every answer.
         // The remainder is put back afterwards.
         auto const extra = m_layer->m_extraDelta;
@@ -157,7 +231,7 @@ void Lab::afterReset() {
     // Inputs the game itself starts the attempt with (a held button counts as a new press).
     m_queueKept = m_layer->m_queuedButtons.size();
     for (auto const& b : m_layer->m_queuedButtons) line("queued") << static_cast<int>(b.m_button) << b.m_isPush << b.m_isPlayer2 << b.m_timestamp;
-    if (logging(Rand)) seeds("reset");
+    if (testing() || logging(Rand)) seeds("reset");
     sample("b", m_layer->m_player1);
     if (m_layer->m_gameState.m_isDualMode) sample("b", m_layer->m_player2);
     sampleLayer("lb");
@@ -204,8 +278,15 @@ void Lab::frameStart(float dt) {
             line("key") << (key.mouse ? "mouse" : "space") << key.down << queue.size();
         }
         passInput = false;
-        for (auto const& q : run.queue) {
-            if (q.step == next) m_layer->queueButton(1, q.down, q.player == 2, m_layer->m_timestamp + q.at * (1.0 / 240));
+        // A reset leaves the buttons in the queue as they are, which lets go of a button that nobody holds. The first step takes them
+        // from there, so what the test presses in that step has to come behind them.
+        if (next == 0 && !std::exchange(m_firstGiven, true)) {
+            for (auto const& input : run.inputs) if (input.step == 0) m_layer->queueButton(1, input.down, input.player == 2, m_layer->m_timestamp);
+        }
+        // Everything that is due: a step that was cut in two shifts the frames, so the step an input was meant for may lie inside the last one.
+        for (; m_given < run.queue.size() && run.queue[m_given].step <= next; ++m_given) {
+            auto const& q = run.queue[m_given];
+            m_layer->queueButton(1, q.down, q.player == 2, m_layer->m_timestamp + q.at * (1.0 / (run.tps > 0 ? run.tps : 240.0)));
         }
     }
     if (logging()) line("f") << dt;
@@ -216,6 +297,13 @@ void Lab::endStep() {
     if (!m_open) return;
     m_open = false;
     attempt.endsAt(m_layer->m_player1->m_obPosition.x);
+    if (!m_blocks.empty() && ending() && attempt.step() % m_blocksEvery == 0) sumBlocks();
+    if (m_channels & Sums) {
+        if (!ending()) return;
+        sumStep();
+        if (attempt.step() % SumsFull && attempt.step() != attempt.death() && attempt.step() < attempt.run().end) return;
+        line("s") << attempt.step() << 0;
+    }
     sample("e", m_layer->m_player1);
     if (m_layer->m_gameState.m_isDualMode) sample("e", m_layer->m_player2);
     sampleLayer("le");
@@ -226,7 +314,7 @@ void Lab::stepStart(float dt, bool half, bool last) {
     if (!on()) return;
     endStep();
     if (!half) attempt.onStep();
-    if (logging()) {
+    if (logging() || (m_channels & Ends && ending())) {
         Line out(log, "s");
         out << attempt.step() << (half | last << 1);
         if (dt != m_stepTime) out << dt;
@@ -236,7 +324,7 @@ void Lab::stepStart(float dt, bool half, bool last) {
     if (!testing() || half) return;
     write(When::Cmd);
     for (auto const& input : attempt.run().inputs) {
-        if (input.step == attempt.step()) m_layer->handleButton(input.down, 1, input.player == 1);
+        if (input.step == attempt.step() && input.step > 0) m_layer->handleButton(input.down, 1, input.player == 1);
     }
 }
 

@@ -249,9 +249,21 @@ class $modify(LabLayer, GJBaseGameLayer) {
         lab.frameEnd();
     }
 
+    // What a bypass puts in the place of getModifiedDelta (Eclipse Menu, TPSBypass.cpp of 2024): everything in float32.
+    double bypassed(float dt) {
+        float const step = 1.f / static_cast<float>(Lab::get().attempt.run().tps);
+        if (m_resumeTimer > 0) {
+            --m_resumeTimer;
+            dt = 0.f;
+        }
+        float const total = dt + m_extraDelta, one = std::min(m_gameState.m_timeWarp, 1.f) * step, made = std::round(total / one) * one;
+        m_extraDelta = total - made;
+        return made;
+    }
+
     double getModifiedDelta(float dt) {
-        double const result = GJBaseGameLayer::getModifiedDelta(dt);
         auto& lab = Lab::get();
+        double const result = lab.layer() == this && lab.testing() && lab.attempt.run().tps > 0 && lab.attempt.run().way == lab::Way::Call ? bypassed(dt) : GJBaseGameLayer::getModifiedDelta(dt);
         if (lab.layer() == this && lab.logging(lab::Frames)) lab.line("delta") << dt << result << m_extraDelta;
         return result;
     }
@@ -411,7 +423,7 @@ class $modify(LabPlay, PlayLayer) {
         auto& lab = Lab::get();
         // The spike the game checks itself with must always reach the original.
         if (lab.layer() != this || (object && object == m_anticheatSpike)) return PlayLayer::destroyPlayer(player, object);
-        if (int const p = logged(player)) lab.line("die") << p << lab::uid(object) << (object ? object->m_objectID : 0) << (object && object->m_shouldUseOuterOb);
+        if (int const p = lab.ending() ? lab.who(player) : 0) lab.line("die") << p << lab::uid(object) << (object ? object->m_objectID : 0) << (object && object->m_shouldUseOuterOb);
         lab.attempt.onDeath();
         if (!lab.testing() || lab.attempt.run().death == lab::Death::Real) PlayLayer::destroyPlayer(player, object);
     }

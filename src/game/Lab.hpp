@@ -10,6 +10,8 @@
 //   lb le NAME=VALUE              the same for the layer, after the buttons and at the end of the step
 //   ob UID .. / oe UID ..         the same for a watched object
 //   M1 DWORDS / m1 WHERE OFFSET=DWORD   all of the player's memory once, then every changed word (runs with `raw`)
+//   h SUM                         instead of all values: a checksum of them at the end of the step (runs with `sums`)
+//   blk K SUM ..                  after step K: a checksum of every 64 objects of the test's list `blocks`
 //   wr NAME VALUE CLOCK           a test wrote a value; CLOCK = the player's m_totalTime at that moment
 //   anything else                 a call of one of the game's functions, see Hooks.cpp
 #include "core/Attempt.hpp"
@@ -34,7 +36,9 @@ public:
     bool on() const { return m_mode != Mode::Off; }
     unsigned channels() const { return m_channels; }
     // Lines are only written from the run's first interesting step on.
-    bool logging() const { return on() && !(m_channels & Quiet) && attempt.step() >= m_from; }
+    bool logging() const { return on() && !(m_channels & (Quiet | Long)) && attempt.step() >= m_from; }
+    // Deaths and what a long run writes at the end of its steps
+    bool ending() const { return on() && !(m_channels & Quiet) && attempt.step() >= m_from; }
     bool logging(Channel channel) const { return on() && (m_channels & channel) && attempt.step() >= m_from; }
 
     void beginTest(Test const& test, Run const& run, GJBaseGameLayer* layer);
@@ -76,6 +80,10 @@ private:
     std::array<double, 64> m_clock {};
     float m_stepTime = 0;
     float m_updateTime[2] = {};
+    std::vector<GameObject*> m_blocks;
+    int m_blocksEvery = 1;
+    std::size_t m_given = 0;       // how many of the run's queued inputs the game has got
+    bool m_firstGiven = false;     // and those of step 0
     std::size_t m_queueKept = 0;   // inputs the game itself has not used yet; everything behind them came from the person
     bool m_open = false;       // a step has started and its end is not logged yet
     int m_frameFrom = 0;       // steps before this frame
@@ -85,6 +93,8 @@ private:
     void endStep();
     void sampleLayer(char const* tag);
     void sampleObjects(char const* tag);
+    void sumStep();
+    void sumBlocks();
     void sampleMemory(char const* where, PlayerObject* player, int who);
 };
 

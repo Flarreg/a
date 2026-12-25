@@ -50,6 +50,7 @@ public:
     float frameTime() const {
         if (!m_run) return 1.f / 60;
         for (auto const& f : m_run->frames) if (f.step == next()) return static_cast<float>(f.seconds);
+        if (m_run->tps > 0 && m_run->way == Way::Call) return static_cast<float>(1.0 / static_cast<float>(m_run->tps));
         return static_cast<float>(1.0 / m_run->fps);
     }
 };

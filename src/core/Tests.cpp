@@ -2,6 +2,7 @@
 
 #include <matjson.hpp>
 
+#include <algorithm>
 #include <charconv>
 #include <cstdlib>
 #include <stdexcept>
@@ -79,7 +80,7 @@ Run readRun(Json const& v) {
     Run r;
     r.name = text(v["n"], "n");
     r.end = whole(v["end"], "end");
-    if (r.end < 0 || r.end > 200000) fail("end is out of range");
+    if (r.end < 0 || r.end > 2000000) fail("end is out of range");
     if (v.contains("fps")) r.fps = number(v["fps"], "fps");
     if (r.fps < 1 || r.fps > 1000) fail("fps is out of range");
     if (v.contains("x")) r.x = static_cast<float>(number(v["x"], "x"));
@@ -90,6 +91,14 @@ Run readRun(Json const& v) {
     r.reload = flag(v, "reload");
     if (v.contains("from")) r.from = whole(v["from"], "from");
     if (v.contains("seed")) r.seed = static_cast<std::uint32_t>(number(v["seed"], "seed"));
+    if (v.contains("tseed")) r.triggerSeed = static_cast<std::uint32_t>(number(v["tseed"], "tseed"));
+    if (v.contains("tps")) {
+        r.tps = number(v["tps"], "tps");
+        if (r.tps < 1 || r.tps > 100000) fail("tps is out of range");
+        auto const way = v.contains("way") ? text(v["way"], "way") : "patch";
+        if (way == "call") r.way = Way::Call;
+        else if (way != "patch") fail("way is unknown: " + way);
+    }
     if (v.contains("death")) {
         auto const death = text(v["death"], "death");
         if (death == "real") r.death = Death::Real;
@@ -114,6 +123,7 @@ Run readRun(Json const& v) {
     };
     rows(v, "in", 2, [&](Json const& row) { r.inputs.push_back({ whole(row[0], "in"), whole(row[1], "in") != 0, player(row, 2) }); });
     rows(v, "q", 3, [&](Json const& row) { r.queue.push_back({ whole(row[0], "q"), number(row[1], "q"), whole(row[2], "q") != 0, player(row, 3) }); });
+    std::ranges::stable_sort(r.queue, {}, &Queued::step);
     rows(v, "w", 4, [&](Json const& row) { r.writes.push_back(readWrite(row)); });
     rows(v, "dt", 2, [&](Json const& row) { r.frames.push_back({ whole(row[0], "dt"), number(row[1], "dt") }); });
     rows(v, "delta", 2, [&](Json const& row) { r.delta.push_back({ number(row[0], "delta"), whole(row[1], "delta") }); });
@@ -136,6 +146,8 @@ unsigned readChannels(Json const& list) {
         else if (s == "frames") out |= Frames;
         else if (s == "rand") out |= Rand;
         else if (s == "quiet") out |= Quiet;
+        else if (s == "ends") out |= Ends;
+        else if (s == "sums") out |= Sums;
         else fail("log channel is unknown: " + s);
     }
     return out;
@@ -153,6 +165,12 @@ Test readTest(Json const& v) {
         t.ldm = flag(v, "ldm");
         if (v.contains("log")) t.log = readChannels(v["log"]);
         if (v.contains("watch")) for (auto const& g : v["watch"]) t.watch.push_back(whole(g, "watch"));
+        if (v.contains("blocks")) {
+            for (auto const& id : v["blocks"]) t.blocks.push_back(whole(id, "blocks"));
+            if (t.blocks.size() < 2 || t.blocks[0] < 1) fail("blocks needs a number of steps and objects");
+            t.blocksEvery = t.blocks[0];
+            t.blocks.erase(t.blocks.begin());
+        }
         for (auto const& run : v["runs"]) t.runs.push_back(readRun(run));
         if (!t.level.empty() && t.runs.empty()) fail("has no runs");
     }

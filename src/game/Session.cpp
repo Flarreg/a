@@ -1,4 +1,5 @@
 #include "Session.hpp"
+#include "Exe.hpp"
 #include "ui/Cover.hpp"
 #include "ui/Panel.hpp"
 
@@ -161,7 +162,8 @@ bool Session::enter(Test const& test, std::string& error) {
     m_level = GJGameLevel::create();
     m_level->m_levelName = "Physics Lab";
     m_level->m_levelType = GJLevelType::Editor;
-    m_level->m_levelString = ZipUtils::compressString(test.level, false, -1, 0);
+    if (test.level.starts_with("H4sI")) m_level->m_levelString = test.level;          // whole levels come packed
+    else m_level->m_levelString = ZipUtils::compressString(test.level, false, -1, 0);
     m_level->m_lowDetailMode = test.ldm;
     m_level->m_lowDetailModeToggled = test.ldm;
     m_firstRun = true;
@@ -186,7 +188,7 @@ void Session::restart(Test const& test, Run const& run) {
     lab.log.clear();
     if (m_firstRun) {
         lab.log += "test " + test.id + '\n';
-        lab.objects(play, false);
+        if (!(test.log & Long)) lab.objects(play, false);
         m_firstRun = false;
     }
     if (auto* ui = play->m_uiLayer) {
@@ -196,6 +198,7 @@ void Session::restart(Test const& test, Run const& run) {
         ui->m_p2TouchId = -1;
     }
     lab.beginTest(test, run, play);
+    if (!setStepRate(run.way == Way::Patch ? run.tps : 0)) lab.line("note") << "the step rate could not be changed";
     play->resetLevel();
 }
 
@@ -208,7 +211,8 @@ void Session::leave() {
     m_quiet = 0;
     auto* play = PlayLayer::get();
     if (!play) return;
-    if (ours && m_runner.test()) {
+    setStepRate(0);
+    if (ours && m_runner.test() && !(m_runner.test()->log & Long)) {
         // Hitboxes as the game answers them. Asking refreshes its caches, so this comes after the last attempt.
         play->resetLevel();
         lab.log.clear();
