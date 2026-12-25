@@ -46,6 +46,8 @@ void Lab::beginTest(Test const& test, Run const& run, GJBaseGameLayer* layer) {
     line("run") << run.name;
     m_blocksEvery = test.blocks;
     m_every = test.every;
+    m_sumEach = test.each;
+    if (m_channels & Sums && m_sumEach > 1) line("each") << m_sumEach;
     if (m_blocksEvery) for (auto* object : CCArrayExt<GameObject*>(layer->m_objects)) if (object && inBlock(object)) m_blocks.push_back(object);
     if (test.watch.empty()) return;
     for (auto* object : CCArrayExt<GameObject*>(layer->m_objects)) {
@@ -307,7 +309,7 @@ void Lab::endStep() {
     if (!m_blocks.empty() && ending() && attempt.step() % m_blocksEvery == 0) sumBlocks();
     if (m_channels & Sums) {
         if (!ending()) return;
-        sumStep();
+        if (attempt.step() % m_sumEach == 0) sumStep();
         if (!full()) return;
         line("s") << attempt.step() << 0;
     }

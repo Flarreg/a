@@ -170,10 +170,10 @@ int main(int argc, char** argv) {
         CHECK(a.frameTime() == static_cast<float>(1.0 / 1234.5f));
     }
     {   // the keys of the second suite
-        auto s = suite(R"({"id":"A","card":"C1","title":"t","level":"H4sIAAAA","log":["sums","frames"],"blocks":120,"every":8,"runs":[
+        auto s = suite(R"({"id":"A","card":"C1","title":"t","level":"H4sIAAAA","log":["sums","frames"],"blocks":120,"every":8,"each":4,"runs":[
             {"n":"r","end":250000,"tps":13.567,"tseed":77,"q":[[9,0,0],[4,0,1],[9,0,1]]},{"n":"c","end":5,"tps":2400,"way":"call"},{"n":"d","end":5}]})");
         auto const& t = s.tests.at(0);
-        CHECK(t.log == (Sums | Frames) && t.blocks == 120 && t.every == 8);
+        CHECK(t.log == (Sums | Frames) && t.blocks == 120 && t.every == 8 && t.each == 4);
         CHECK(t.runs[0].tps == 13.567 && t.runs[0].way == Way::Patch && *t.runs[0].triggerSeed == 77u && !t.runs[0].seed);
         CHECK(t.runs[1].way == Way::Call && t.runs[2].tps == 0);
         // inputs come in the order of their steps, those of one step as they were written

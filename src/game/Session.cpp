@@ -79,7 +79,8 @@ bool Session::pack(std::string& error) {
     auto files = file::readDirectory(folder() / "run");
     if (!files) return true;
     for (auto const& file : files.unwrap()) {
-        if (!file.isFile()) continue;
+        // The tests came with the mod and hold whole levels: they stay here.
+        if (!file.isFile() || file.filename() == "tests.json") continue;
         if (auto added = zip.addFrom(file); !added) log::warn("{} is missing in the results: {}", file, added.unwrapErr());
     }
     return true;

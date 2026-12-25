@@ -12,6 +12,7 @@
 //   ob UID .. / oe UID ..         the same for a watched object
 //   M1 DWORDS / m1 WHERE OFFSET=DWORD   all of the player's memory once, then every changed word (runs with `raw`)
 //   h SUM                         instead of all values: a checksum of them at the end of the step (runs with `sums`)
+//   each N                        … only after every Nth step
 //   blk K SUM ..                  after step K: a checksum of where every 256 objects of the line `grouped` are (tests with `blocks`)
 //   rnd K STATE                   the generator of the random triggers at the same moment
 //   objs UID ID ..                all objects of a level that is too big for a line each; with x and y for the id 38, which the game adds
@@ -88,7 +89,7 @@ private:
     float m_stepTime = 0;
     float m_updateTime[2] = {};
     std::vector<GameObject*> m_blocks;      // grouped objects that are no decoration, in the level's order
-    int m_blocksEvery = 0, m_every = 1;
+    int m_blocksEvery = 0, m_every = 1, m_sumEach = 1;
     std::size_t m_given = 0;       // how many of the run's queued inputs the game has got
     bool m_firstGiven = false;     // and those of step 0
     std::size_t m_queueKept = 0;   // inputs the game itself has not used yet; everything behind them came from the person

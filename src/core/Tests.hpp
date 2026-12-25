@@ -60,6 +60,7 @@ struct Test {
     unsigned log = 0;
     std::vector<int> watch;
     int every = 32;                         // long runs: values between checksums, and watched objects, every so many steps
+    int each = 1;                           // the checksums themselves only every so many steps
     int blocks = 0;                         // every so many steps checksums of where all grouped objects are that are no decoration
     std::vector<Run> runs;
 };
