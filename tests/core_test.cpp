@@ -309,7 +309,7 @@ int main(int argc, char** argv) {
             Runner r(g);
             r.start(*s, {});
             g.specialSlices = 1;
-            play(r, 2000000);
+            play(r, 100000000);
             CHECK(r.finishedTests() == r.total());
             std::set<std::string> words;
             for (auto const& t : s->tests) for (auto const& run : t.runs) for (auto const& w : run.writes) words.insert(w.word);

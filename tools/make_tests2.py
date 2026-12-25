@@ -374,9 +374,11 @@ def every_rate(last=20000, group=100):
     """Every whole step rate from 1 to 20,000, with both kinds of bypass: how frames are cut, and what a player does in the first steps. These are
     short. A whole jump at every 500th rate shows what adds up. At the very end of the suite: the rest is safe if somebody stops here."""
     def body(m): return level([obj(289, 300, 15), obj(36, 45, 45)], **mode(m))
+    # Steps behind the last one are written in full, so attempts of whole frames end where a frame does.
+    def whole(end, tps): return next(k for k in (round((int(end * 60 / tps) + n) * tps / 60) - 2 for n in range(9)) if k >= end) if tps >= 120 else end
     for n, tps in enumerate(range(500, last + 1, 500)):
         m, keys = list(MODES)[n % 8], [i for a, b in ((0.05, 0.12), (0.2, 0.2042), (0.25, 0.4), (0.5, 0.504)) for i in ([round(a * tps), 1], [max(round(b * tps), round(a * tps) + 1), 0])]
-        test(f'V-long-{tps}', 'RATE', f'{m} for 0.7 s at {tps} steps a second', body(m), [run(way, round(0.7 * tps), keys, tps=tps, way=way, death='pass') for way in ('patch', 'call')], log=['sums', 'frames'], every=2000, each=40)
+        test(f'V-long-{tps}', 'RATE', f'{m} for 0.7 s at {tps} steps a second', body(m), [run(way, whole(round(0.7 * tps), tps) if way == 'patch' else round(0.7 * tps), keys, tps=tps, way=way, death='pass') for way in ('patch', 'call')], log=['sums', 'frames'], every=2000, each=40)
     # Patch runs whole frames of 1/60 s, at least three of them, so that what is left of one frame reaches the next.
     for first in range(1, last, group):
         m = list(MODES)[first // group % 8]
@@ -384,8 +386,18 @@ def every_rate(last=20000, group=100):
         for tps in range(first, min(first + group, last + 1)):
             short = min(120, max(4, 3 * tps))
             keys = [k for k in ([2, 1], [short // 2, 0], [short // 2 + 10, 1]) if k[0] < short]
-            for way in ('patch', 'call'): runs.append(run(f'{tps} {way}', max(short, int(2.5 * tps / 60)) if way == 'patch' else short, keys, tps=tps, way=way, death='pass'))
+            for way in ('patch', 'call'): runs.append(run(f'{tps} {way}', whole(max(short, int(2.5 * tps / 60)), tps) if way == 'patch' else short, keys, tps=tps, way=way, death='pass'))
         test(f'V-{first}', 'RATE', f'{m} at every rate from {first} to {first + group - 1}', body(m), runs, log=['sums', 'frames'], every=100000, each=40)
+    # The same 0.7 s at every single rate: hours of running, so it comes last. Every test holds rates from all over the range, so stopping early leaves no hole.
+    for k in range(1, 401):
+        m, runs = list(MODES)[k % 8], {'patch': [], 'call': []}
+        for tps in range(k, last + 1, 400):
+            end = max(4, round(0.7 * tps))
+            keys = [i for a, b in ((0.05, 0.12), (0.2, 0.2042), (0.25, 0.4), (0.5, 0.504)) for i in ([round(a * tps), 1], [max(round(b * tps), round(a * tps) + 1), 0]) if i[0] < end]
+            for way in runs: runs[way].append(run(f'{tps} {way}', whole(end, tps) if way == 'patch' else end, keys, tps=tps, way=way, death='pass'))
+        # One step per frame: a line for every frame would make 9 GB. V- has those lines at every rate.
+        for way, list_ in runs.items():
+            test(f'W-{k}-{way}', 'RATE', f'{m} for 0.7 s at every 400th rate from {k} ({way})', body(m), list_, log=['sums'] + ['frames'] * (way == 'patch'), every=1000000, each=400)
 
 
 # ------------------------------------------------------------------------------------------------ all of it
