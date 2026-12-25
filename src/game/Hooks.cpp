@@ -249,16 +249,19 @@ class $modify(LabLayer, GJBaseGameLayer) {
         lab.frameEnd();
     }
 
-    // What a bypass puts in the place of getModifiedDelta (Eclipse Menu, TPSBypass.cpp of 2024): everything in float32.
+    // What a bypass puts in the place of getModifiedDelta (Eclipse Menu, TPSBypass.cpp of 2024), word for word: the length of a step and what it
+    // gives back are float32.
     double bypassed(float dt) {
         float const step = 1.f / static_cast<float>(Lab::get().attempt.run().tps);
         if (m_resumeTimer > 0) {
             --m_resumeTimer;
             dt = 0.f;
         }
-        float const total = dt + m_extraDelta, one = std::min(m_gameState.m_timeWarp, 1.f) * step, made = std::round(total / one) * one;
+        auto const total = dt + m_extraDelta;
+        auto const one = std::min(m_gameState.m_timeWarp, 1.f) * step;
+        auto const made = std::round(total / one) * one;
         m_extraDelta = total - made;
-        return made;
+        return static_cast<float>(made);
     }
 
     double getModifiedDelta(float dt) {
