@@ -60,8 +60,7 @@ struct Test {
     bool ldm = false;
     unsigned log = 0;
     std::vector<int> watch;
-    int blocksEvery = 0;                    // every so many steps a checksum of each 64 of these objects
-    std::vector<int> blocks;
+    int blocks = 0;                         // every so many steps checksums of where all grouped objects are that are no decoration
     std::vector<Run> runs;
 };
 

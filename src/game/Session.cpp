@@ -188,7 +188,8 @@ void Session::restart(Test const& test, Run const& run) {
     lab.log.clear();
     if (m_firstRun) {
         lab.log += "test " + test.id + '\n';
-        if (!(test.log & Long)) lab.objects(play, false);
+        if (test.log & Long) lab.objectNumbers(play);
+        else lab.objects(play, false);
         m_firstRun = false;
     }
     if (auto* ui = play->m_uiLayer) {

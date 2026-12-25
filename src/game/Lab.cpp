@@ -3,7 +3,6 @@
 #include <Geode/cocos/robtop/keyboard_dispatcher/CCKeyboardDispatcher.h>
 
 #include <algorithm>
-#include <unordered_map>
 
 using namespace geode::prelude;
 
@@ -34,21 +33,19 @@ void Lab::begin(Mode mode, GJBaseGameLayer* layer) {
     falling[1] = falling[2] = -1;
 }
 
+namespace {
+// 749 is the exit of a portal 747, which the game makes itself.
+bool inBlock(GameObject* o) { return o->m_objectType != GameObjectType::Decoration && o->m_groups && o->m_groupCount > 0 && o->m_objectID != 749; }
+}
+
 void Lab::beginTest(Test const& test, Run const& run, GJBaseGameLayer* layer) {
     begin(Mode::Test, layer);
     attempt.begin(run);
     m_channels = test.log;
     if (run.from > 0) m_from = run.from;
     line("run") << run.name;
-    if (!test.blocks.empty()) {
-        std::unordered_map<int, GameObject*> byId;
-        for (auto* object : CCArrayExt<GameObject*>(layer->m_objects)) if (object) byId.emplace(uid(object), object);
-        for (int const id : test.blocks) {
-            auto const it = byId.find(id);
-            m_blocks.push_back(it == byId.end() ? nullptr : it->second);
-        }
-        m_blocksEvery = test.blocksEvery;
-    }
+    m_blocksEvery = test.blocks;
+    if (m_blocksEvery) for (auto* object : CCArrayExt<GameObject*>(layer->m_objects)) if (object && inBlock(object)) m_blocks.push_back(object);
     if (test.watch.empty()) return;
     for (auto* object : CCArrayExt<GameObject*>(layer->m_objects)) {
         if (!object || !object->m_groups) continue;
@@ -151,7 +148,8 @@ struct Sum {
 
 // What the replica has no value for, or only sometimes. They are still in the values written every `SumsFull` steps.
 bool inSum(std::string_view word) {
-    static constexpr std::string_view out[] = { "slotD", "camOffY", "camX", "camY", "flyY", "portalY", "centerY", "staticY", "dualStatic", "levelTop", "portal1", "portal2", "timeScale" };
+    static constexpr std::string_view out[] = { "slopeId", "topId", "bottomId", "prevTopId", "prevBottomId", "snapped", "slope", "potSlope", "ground",      // these have another number in every level
+        "slotD", "camOffY", "camX", "camY", "flyY", "portalY", "centerY", "staticY", "dualStatic", "levelTop", "portal1", "portal2", "timeScale" };
     return std::ranges::find(out, word) == std::end(out);
 }
 
@@ -182,11 +180,10 @@ void Lab::sumStep() {
 void Lab::sumBlocks() {
     log += "blk ";
     log += std::to_string(attempt.step());
-    for (std::size_t i = 0; i < m_blocks.size(); i += 64) {
+    for (std::size_t i = 0; i < m_blocks.size(); i += 256) {
         Sum sum;
-        for (std::size_t k = i; k < std::min(i + 64, m_blocks.size()); ++k) {
+        for (std::size_t k = i; k < std::min(i + 256, m_blocks.size()); ++k) {
             auto* o = m_blocks[k];
-            if (!o) { sum.add(0); continue; }
             sum.add(bitsOf(o->m_positionX));
             sum.add(bitsOf(o->m_positionY));
             sum.add(bitsOf(o->m_fRotationX));
@@ -385,6 +382,19 @@ void Lab::object(GameObject* o, bool ask) {
         out << "box";
         for (auto const& corner : box->m_corners) out << corner.x << corner.y;
     }
+}
+
+void Lab::objectNumbers(GJBaseGameLayer* layer) {
+    {
+        auto out = line("objs");
+        for (auto* o : CCArrayExt<GameObject*>(layer->m_objects)) {
+            if (!o) continue;
+            out << uid(o) << o->m_objectID;
+            if (o->m_objectID == 38) out << o->m_positionX << o->m_positionY;
+        }
+    }
+    auto out = line("grouped");
+    for (auto* o : CCArrayExt<GameObject*>(layer->m_objects)) if (o && inBlock(o)) out << uid(o);
 }
 
 void Lab::objects(GJBaseGameLayer* layer, bool ask) {
