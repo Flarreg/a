@@ -6,6 +6,7 @@
 
 Three kinds:  s-N  the level maker of the replica's comparison with gdsolver's port (oracle/fuzz.cpp): things a player touches
               m-N  the same, and a part of the things is moved, turned, scaled, switched … by triggers
+              v-N j-N d-N  flight bands under a moving view, stairs, dashes: made for code that few of the others reach
               t-N  its other level maker (oracle/trig.cpp): many triggers on objects far away from the player, whose places are logged"""
 import json, os, random, subprocess, sys
 REPLICA = '/home/claude/replica'
@@ -163,6 +164,71 @@ def add_triggers(r, text):
     return join(head, things), G + [121, 122, 123]
 
 
+def head(r, mode, **more):
+    keys = {'kA2': mode, 'kA3': int(r.random() < 0.35), 'kA4': r.randint(0, 4), 'kA11': int(r.random() < 0.4), **more}
+    for k in ('kA31', 'kA32', 'kA34', 'kA37', 'kA39', 'kA40', 'kA42', 'kA48'): keys[k] = int(r.random() < 0.3)
+    return ','.join(f'{k},{v}' for k, v in keys.items())
+
+
+def view_level(r):
+    """Flight bands while the view zooms, stands still or shifts: ships, waves and the rest at the edge of their band"""
+    things = []
+    add = lambda oid, x, y, **k: things.append({'1': str(oid), '2': num(x), '3': num(y), **{a[1:]: num(v) if not isinstance(v, str) else v for a, v in k.items()}})
+    for i, g in enumerate((121, 122, 123)): add(211, r.randint(200, 1400), r.choice([60, 150, 300, 420, 600]), k57=str(g))
+    for _ in range(r.randint(4, 12)):
+        x = r.randint(30, 1300); c = r.random()
+        if c < 0.45: add(1913, x, 900, k371=r.choice([0.5, 0.6, 0.7, 0.85, 1.2, 1.5, 1, 2]), k10=r.choice([0, 0.25, 0.5, 1, 2]), **({'k30': r.randint(1, 18), 'k85': 2} if r.random() < 0.5 else {}))
+        elif c < 0.7: add(1914, x, 900, k71=r.choice([121, 122, 123]), k101=r.randint(0, 2), k10=r.choice([0, 0.25, 0.5, 1]), k110=int(r.random() < 0.35), k212=int(r.random() < 0.2), **({'k30': r.randint(1, 6), 'k85': 2} if r.random() < 0.4 else {}))
+        elif c < 0.85: add(1916, x, 900, k28=r.choice([0, 40]), k29=r.choice([60, -60, 120, 200]), k10=r.choice([0, 0.5, 1]))
+        elif c < 0.95: add(2925, x, 900, k111=r.randint(0, 1), k112=r.randint(0, 1), k113=r.choice([5, 10, 20, 40]), k114=r.choice([0, 0.3, 0.5, 1]), k370=r.randint(0, 1))
+        else: add(2062, x, 900, k164=r.randint(1, 4), k51=r.choice([121, 122]))
+    for _ in range(r.randint(1, 7)):
+        oid = r.choice([13, 47, 111, 660, 1331, 1933, 13, 660, 12, 745, 10, 11, 99, 101, 2926])
+        add(oid, r.randint(100, 1300), r.choice([15, 45, 75, 150, 165, 240, 255, 285, 300, 400]), **({'k111': 1} if oid in (13, 47, 111, 660) and r.random() < 0.1 else {}))
+    for _ in range(r.randint(0, 6)): add(r.choice([1, 1, 40, 289, 8, 36]), r.randint(100, 1300) // 30 * 30 + 15, r.randint(0, 14) * 30 + 15)
+    if r.random() < 0.2: add(286, r.randint(200, 900), 150, k128=1, k129=6)
+    if r.random() < 0.2: add(1935, r.randint(100, 900), 900, k120=r.choice([0.5, 1.5, 0.3]))
+    return join(head(r, r.choice([1, 1, 1, 7, 3, 4, 2, 6])), things), []
+
+
+def stair_level(r):
+    """Stairs of single blocks, from which a cube snaps to the next one, some of them moving"""
+    things, speed, mini = [], r.randint(0, 4), int(r.random() < 0.35)
+    reach = {0: (120, 150, 90), 1: (90, 120, 60), 2: (150, 195, 120), 3: (180, 225, 135), 4: (180, 225, 135)}[speed]
+    x, y, moving = 285, 15, r.random() < 0.4
+    for i in range(r.randint(5, 9)):
+        step = r.choice([(reach[0], 30), (reach[1], -30), (reach[2], 60), (90, 30), (reach[0], 30)])
+        for k in range(r.choice([1, 1, 1, 2])): things.append({'1': r.choice(['1', '1', '40', '62']), '2': num(x + 30 * k), '3': num(y), **({'57': str(101 + i % 3)} if moving and r.random() < 0.5 else {})})
+        x += step[0] + r.choice([0, 0, 0, 1, -1, 1.5, 2, -2, 0.5]); y = max(15, y + step[1])
+    if moving:
+        for i in range(r.randint(1, 4)): things.append({'1': '901', '2': num(r.randint(0, 700)), '3': '900', '51': str(101 + r.randint(0, 2)), '28': num(r.choice([0, 0, 15, -20, 7.5])), '29': num(r.choice([0, 15, -15, 40, 3])), '10': num(r.choice([0, 0.2, 0.5, 1, 2]))})
+    keys = {'kA2': 0, 'kA3': mini, 'kA4': speed, 'kA11': 0, 'kA32': int(r.random() < 0.3), 'kA40': int(r.random() < 0.3), 'kA37': int(r.random() < 0.2)}
+    return ','.join(f'{k},{v}' for k, v in keys.items()) + ';' + join('', things)[1:], [101, 102, 103] if moving else []
+
+
+def dash_level(r):
+    """Dashes of every angle through whatever ends or bends them"""
+    things = []
+    add = lambda oid, x, y, **k: things.append({'1': str(oid), '2': num(x), '3': num(y), **{a[1:]: num(v) if not isinstance(v, str) else v for a, v in k.items()}})
+    x = 200
+    for i in range(r.randint(2, 5)):
+        add(r.choice([1704, 1704, 1751]), x, r.choice([45, 60, 75, 105]), k6=r.choice([0, -30, 30, -45, 45, -60, 10, 90, 180, -120, 150]), **({'k4': 1} if r.random() < 0.2 else {}), **({'k5': 1} if r.random() < 0.2 else {}))
+        for _ in range(r.randint(1, 3)):
+            px, py, c = x + r.randint(30, 170), r.randint(15, 260), r.random()
+            if c < 0.2: add(2900, px, 900, k166=r.randint(1, 4), k167=r.randint(1, 4), k169=int(r.random() < 0.3), k582=1, k583=r.choice([0.5, 1, 2]))
+            elif c < 0.4: add(2902, px, py, k51=130 + i, k591=1, k353=int(r.random() < 0.3), k128=2, k129=4); add(1007, px + 60, r.randint(60, 300), k57=str(130 + i), k6=r.choice([0, 45, 90, -30, 200, 100]), **({'k4': 1} if r.random() < 0.3 else {}))
+            elif c < 0.5: add(2899, px, 900, k165=r.choice([1, -1, 1]), k199=r.choice([0, 1])); add(2899, px + r.randint(20, 80), 900, k165=-1, k199=-1)
+            elif c < 0.6: add(1917, px, 900)
+            elif c < 0.8: add(r.choice([12, 13, 47, 111, 660, 745, 1331, 1933, 10, 11, 99, 101, 2926, 200, 203]), px, py, k128=1, k129=4)
+            elif c < 0.9: add(r.choice([35, 140, 36, 84, 143, 1755, 1829, 289]), px, py)
+            else: add(1935, px, 900, k120=r.choice([0.5, 1.5]))
+        x += r.randint(150, 330)
+    more = {'kA41': 1} if r.random() < 0.5 else {}
+    if r.random() < 0.15: more['kA8'] = 1
+    if r.random() < 0.15: more['kA20'] = 1
+    return join(head(r, r.choice([0, 0, 1, 2, 3, 4, 5, 6, 7]), **{**more, 'kA11': int(r.random() < 0.2)}), things), []
+
+
 def dump(tool, first, count, *more):
     out = subprocess.run([f'{REPLICA}/build/{tool}', '--dump', '--seeds', str(first), str(count), *more], capture_output=True, text=True, check=True).stdout
     for line in out.splitlines():
@@ -170,7 +236,16 @@ def dump(tool, first, count, *more):
         yield int(seed), float(x), float(y), text
 
 
-def make(work, scale=1.0):
+def base(settle, n, everything):
+    for seed, x, y, text in dump('fuzz', 1000001, n(3500), '--only', everything): settle(random.Random(seed), f's-{seed - 1000000}', x, y, text, [], 800)
+    for seed, x, y, text in dump('fuzz', 2000001, n(6000), '--only', everything.replace('R', '') + 'R'):
+        r = random.Random(seed)
+        text, groups = add_triggers(r, text)
+        settle(r, f'm-{seed - 2000000}', x, y, text, groups, 900)
+    for seed, x, y, text in dump('trig', 1, n(1500)): settle(random.Random(seed + 77), f't-{seed}', 0.0, 105.0, text, list(range(1, 19)), 1300)
+
+
+def make(work, scale=1.0, extra=False):
     os.makedirs(work, exist_ok=True)
     everything = 'slhopgmzvtbxfrceRLSOiukD2T'
     cands = []
@@ -179,15 +254,18 @@ def make(work, scale=1.0):
         if r.random() < 0.4:
             c['tps'] = r.choice(RATES); c['way'] = 'call' if r.random() < 0.4 else 'patch'
             c['steps'] = int(min(4500, max(120, 1.6 * c['tps'])))
-            if name[0] != 't' and c['tps'] > 1000 and 'kA29,1' not in text.split(';')[0]: c['x'] = float(r.randint(0, 900)) if x < 100 else x - r.randint(0, 600)
+            if name[0] in 'sm' and c['tps'] > 1000 and 'kA29,1' not in text.split(';')[0]: c['x'] = float(r.randint(0, 900)) if x < 100 else x - r.randint(0, 600)
         cands.append(c)
     n = lambda k: int(k * scale)
-    for seed, x, y, text in dump('fuzz', 1000001, n(3500), '--only', everything): settle(random.Random(seed), f's-{seed - 1000000}', x, y, text, [], 800)
-    for seed, x, y, text in dump('fuzz', 2000001, n(6000), '--only', everything.replace('R', '') + 'R'):
-        r = random.Random(seed)
-        text, groups = add_triggers(r, text)
-        settle(r, f'm-{seed - 2000000}', x, y, text, groups, 900)
-    for seed, x, y, text in dump('trig', 1, n(1500)): settle(random.Random(seed + 77), f't-{seed}', 0.0, 105.0, text, list(range(1, 19)), 1300)
+    if extra:
+        for kind, make_one, count, steps in (('v', view_level, 1500, 1000), ('j', stair_level, 900, 700), ('d', dash_level, 1500, 900)):
+            for i in range(1, n(count) + 1):
+                r = random.Random(f'{kind}{i}')
+                text, watch = make_one(r)
+                left = 'kA20,1' in text.split(';')[0]
+                settle(r, f'{kind}-{i}', 1500.0 if left else 0.0, 105.0 if kind != 'v' else 105.0 + r.choice([0, 60, 150]), text, watch, steps)
+    else:
+        base(settle, n, everything)
     # buttons
     rows = '\n'.join('\t'.join(map(str, (c['name'], c['x'], c['y'], c['tps'] or 240, c['way'], c['fps'], c['steps'], 2 if 'kA10,1' in c['level'].split(';')[0] else 1, c['level']))) for c in cands)
     half = rows.split('\n'); parts = [half[0::2], half[1::2]]
@@ -229,4 +307,4 @@ def cover_all(work):
 
 
 if __name__ == '__main__':
-    if sys.argv[1] == 'make': make(sys.argv[2], float(sys.argv[3]) if len(sys.argv) > 3 else 1.0); cover_all(sys.argv[2])
+    if sys.argv[1] == 'make': make(sys.argv[2], float(sys.argv[3]) if len(sys.argv) > 3 else 1.0, 'extra' in sys.argv); cover_all(sys.argv[2])

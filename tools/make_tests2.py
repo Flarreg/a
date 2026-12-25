@@ -321,6 +321,44 @@ def rare():
         test(f'Z-linked-{m}', 'RARE', f'Linked objects and visible links, {m}', level([obj(1, 450, 105, k57=1, k108=4), obj(1, 480, 105, k57=2, k108=4), obj(8, 510, 105, k57=1), obj(3662, 60, 700, k51=1), obj(901, 200, 15, k51=1, k28=30, k29=-30, k10=0.5), obj(1346, 260, 15, k51=2, k68=90, k71=1, k10=0.5)], **mode(m)), [run('run', 520, tap(250, 20), death='pass')], watch=[1, 2], log=['frames', 'ends'])
 
 
+def gaps():
+    """Places in the replica's code that neither the first suite nor the random levels reach"""
+    row_ = row(0, 1800, 315)
+    # one touch for both players
+    for k87 in (0, 1):
+        for k284 in (0, 1):
+            things = [obj(1049, 450, 150, k11=1, k51=11, k56=0, k128=1, k129=11, k87=k87, k284=k284), obj(1817, 600, 150, k11=1, k80=1, k77=1, k128=2, k129=11, k87=k87, k284=k284), obj(1817, 760, 15, k11=1, k80=1, k77=1, k87=k87, k284=k284), obj(1, 900, 500, k57=11), obj(1811, 800, 300, k80=1, k77=2, k88=0, k51=11, k56=1)]
+            test(f'G-touch-{k87}{k284}', 'GAP', f'Touch triggers in a dual, multi {k87}, single touch {k284}', level(things + row_, kA8=1), [run('run', 700, tap(320, 12) + tap(440, 40), death='pass')], watch=[11], log=['frames', 'ends'])
+    # a channel of its own
+    for ch in (0, 1, 2):
+        things = [obj(1049, 450, 45, k11=1, k51=11, k56=0, k170=ch), obj(2900, 300, 700, k171=1, k172=1, k173=1, k166=1, k167=4), obj(1049, 600, 45, k11=1, k51=12, k56=0, k170=ch), obj(1, 900, 500, k57=11), obj(1, 960, 500, k57=12), obj(1049, 700, 700, k51=11, k56=1, k170=ch), obj(1049, 760, 700, k51=12, k56=1, k170=ch)]
+        test(f'G-channel-{ch}', 'GAP', f'Touch and crossed triggers of channel {ch}', level(things), [run('run', 700, death='pass')], watch=[11, 12], log=['frames', 'ends'])
+    # controls that go off and on again
+    for m in ('cube', 'ship', 'wave', 'robot', 'ufo'):
+        for how in ('hold', 'press-while-off', 'release-while-off'):
+            keys = {'hold': [[210, 1], [520, 0]], 'press-while-off': [[330, 1], [520, 0]], 'release-while-off': [[210, 1], [330, 0]]}[how]
+            test(f'G-off-{m}-{how}', 'GAP', f'Options trigger takes the controls away and gives them back, {m}, {how}', level([obj(1704, 300, 45, k6=-20), obj(2899, 390, 700, k165=1), obj(2899, 480, 700, k165=-1), obj(36, 560, 75)], **mode(m)), [run('run', 560, keys, death='pass')], log=['frames', 'ends'])
+    # upside-down on the floor of the band while it moves
+    for m in ('ship', 'swing', 'ufo', 'wave', 'ball'):
+        for up in (0, 1):
+            for tag, things in (('zoom', [obj(1913, 400, 700, k371=0.6, k10=1.5), obj(1913, 900, 700, k371=1.3, k10=1)]), ('static', [obj(1, 1500, 420, k57=5), obj(1914, 400, 700, k71=5, k101=2, k10=1), obj(1914, 900, 700, k71=5, k110=1, k10=1)]), ('offset', [obj(1916, 400, 700, k29=120, k10=1), obj(1916, 900, 700, k29=-80, k10=1)])):
+                portal = [obj(PORTAL[m], 200, 285 if m != 'ship' else 315)] if m != 'ship' else [obj(13, 200, 315)]
+                test(f'G-band-{m}{"-up" if up else ""}-{tag}', 'GAP', f'{m}{" upside-down" if up else ""} at the edges of a band that moves: {tag}', level(portal + things, **mode(m, kA11=up)), [run('hold', 1000, [[180, 1], [1000, 0]], death='pass'), run('let go', 1000, death='pass'), run('both', 1000, [i for k in range(200, 990, 90) for i in ([k, 1], [k + 45, 0])], death='pass')], log=['frames', 'sums'], every=8)
+    # pushed through floors and ceilings that move
+    for speed in (0.9, 1.6):
+        for tag, dy, d in (('down', -90, 0.5), ('up', 90, 0.5), ('down-fast', -90, 0.1), ('up-fast', 90, 0.1)):
+            for m in ('cube', 'ship', 'ball', 'spider'):
+                things = row(450, 900, 75, k57=1) + row(450, 900, 15 if m == 'cube' else 165, k57=2) + [obj(901, 380, 700, k51=1, k28=0, k29=dy, k10=d)]
+                test(f'G-squeeze-{m}-{tag}-{speed}', 'GAP', f'{m} between a still and a moving row, {tag}, speed {speed}', level(things, **mode(m, kA4=SPEEDS[speed][0], kA31=int(speed > 1))), [run('run', at(900, 0.0, speed), tap(at(400, 0.0, speed), 20), death='pass')], watch=[1], log=['frames', 'ends'], every=4)
+    # an End that is not at the end, and what a player who wins looks like
+    test('G-end', 'GAP', 'The end of a short level, by itself and in a dual', level(end=(700, 15)), [run('run', 900), run('jumping', 900, tap(300, 40) + tap(600, 60)), run('once more', 900)], log=['frames', 'ends'])
+    test('G-end-dual', 'GAP', 'The same in a dual', level(row(0, 600, 315), end=(700, 15), kA8=1), [run('run', 900, death='pass'), run('once more', 900, death='pass')], log=['frames', 'ends'])
+    # a spider and a cube on slabs that carry them
+    for m in MODES:
+        test(f'G-lift-{m}', 'GAP', f'{m} on a platform that goes up, down and aside', level([obj(1, 300, 15, k57=1, k128=60, k129=1), obj(901, 200, 700, k51=1, k29=60, k28=0, k10=0.7, k30=2, k85=2), obj(901, 500, 700, k51=1, k29=-90, k28=0, k10=0.4), obj(901, 700, 700, k51=1, k28=120, k29=0, k10=0.5), obj(1346, 850, 700, k51=1, k68=90, k10=0.5)], **mode(m)),
+             [run('ride', 760, y=150.0, death='pass'), run('jump', 760, tap(200, 6) + tap(400, 30) + tap(600, 4), y=150.0, death='pass')], watch=[1], log=['frames', 'ends'], every=4)
+
+
 # ------------------------------------------------------------------------------------------------ all of it
 
 def main():
@@ -331,7 +369,7 @@ def main():
     out = args[0]
     test('SELF', 'SELF', 'Self check: normal speed, 4 steps per frame, a plain jump', OLD['SELF']['level'], OLD['SELF']['runs'], log=['frames'])
     test('ENV', 'DUMP', 'System, game settings, math functions', None, [], special='env')
-    for part in (voided, misses, portals, second_attempts, rules, curves, rates): part()
+    for part in (voided, misses, portals, second_attempts, rules, gaps, curves, rates): part()
     if levels: whole_levels(levels)
     if chosen: TESTS.extend(json.load(open(chosen)))
     rare()
