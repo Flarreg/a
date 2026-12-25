@@ -170,10 +170,10 @@ int main(int argc, char** argv) {
         CHECK(a.frameTime() == static_cast<float>(1.0 / 1234.5f));
     }
     {   // the keys of the second suite
-        auto s = suite(R"({"id":"A","card":"C1","title":"t","level":"H4sIAAAA","log":["sums","frames"],"blocks":120,"runs":[
+        auto s = suite(R"({"id":"A","card":"C1","title":"t","level":"H4sIAAAA","log":["sums","frames"],"blocks":120,"every":8,"runs":[
             {"n":"r","end":250000,"tps":13.567,"tseed":77,"q":[[9,0,0],[4,0,1],[9,0,1]]},{"n":"c","end":5,"tps":2400,"way":"call"},{"n":"d","end":5}]})");
         auto const& t = s.tests.at(0);
-        CHECK(t.log == (Sums | Frames) && t.blocks == 120);
+        CHECK(t.log == (Sums | Frames) && t.blocks == 120 && t.every == 8);
         CHECK(t.runs[0].tps == 13.567 && t.runs[0].way == Way::Patch && *t.runs[0].triggerSeed == 77u && !t.runs[0].seed);
         CHECK(t.runs[1].way == Way::Call && t.runs[2].tps == 0);
         // inputs come in the order of their steps, those of one step as they were written
@@ -181,6 +181,7 @@ int main(int argc, char** argv) {
         CHECK(wrong(R"({"id":"Q","card":"c","title":"t","level":"l","runs":[{"n":"r","end":5,"tps":0}]})") == "test Q: tps is out of range");
         CHECK(wrong(R"({"id":"Q","card":"c","title":"t","level":"l","runs":[{"n":"r","end":5,"tps":240,"way":"hope"}]})") == "test Q: way is unknown: hope");
         CHECK(wrong(R"({"id":"Q","card":"c","title":"t","level":"l","blocks":0,"runs":[{"n":"r","end":5}]})") == "test Q: blocks needs a number of steps");
+        CHECK(wrong(R"({"id":"Q","card":"c","title":"t","level":"l","every":0,"runs":[{"n":"r","end":5}]})") == "test Q: every needs a number of steps");
     }
     std::string const two = R"({"id":"A","card":"C1","title":"t","level":"l","runs":[{"n":"a1","end":30},{"n":"a2","end":30},{"n":"a3","end":30,"reload":1}]},
         {"id":"S","card":"D","title":"t","special":"x","runs":[]},{"id":"B","card":"C2","title":"t","level":"l","runs":[{"n":"b1","end":30}]})";

@@ -146,6 +146,7 @@ void Session::finished(bool stopped) {
 void Session::tick(CCScheduler* scheduler, void (*update)(CCScheduler*, float)) {
     m_scheduler = scheduler;
     m_update = update;
+    Lab::get().pictured = true;
     m_runner.frame();
     Cover::refresh(m_runner);
 }
@@ -186,6 +187,7 @@ void Session::restart(Test const& test, Run const& run) {
     auto& lab = Lab::get();
     if (!play) return;     // the runner's watchdog ends this attempt
     lab.log.clear();
+    bool const firstRun = m_firstRun;
     if (m_firstRun) {
         lab.log += "test " + test.id + '\n';
         if (test.log & Long) lab.objectNumbers(play);
@@ -199,6 +201,7 @@ void Session::restart(Test const& test, Run const& run) {
         ui->m_p2TouchId = -1;
     }
     lab.beginTest(test, run, play);
+    if (firstRun && test.log & Vary) lab.amounts(true);
     if (!setStepRate(run.way == Way::Patch ? run.tps : 0)) lab.line("note") << "the step rate could not be changed";
     play->resetLevel();
 }

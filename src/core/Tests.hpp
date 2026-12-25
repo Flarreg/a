@@ -51,15 +51,15 @@ struct Run {
     std::vector<DeltaCall> delta;
 };
 
-// Ends: only the values at the end of every step. Sums: a checksum of them, and the values themselves every `SumsFull` steps.
-enum Channel : unsigned { Phases = 1, Obb = 2, Rects = 4, Queue = 8, Frames = 16, Rand = 32, Quiet = 64, Ends = 128, Sums = 256, Long = Ends | Sums };
-inline constexpr int SumsFull = 32;
+// Ends: only the values at the end of every step. Sums: a checksum of them, and the values themselves every `every` steps.
+enum Channel : unsigned { Phases = 1, Obb = 2, Rects = 4, Queue = 8, Frames = 16, Rand = 32, Quiet = 64, Ends = 128, Sums = 256, Vary = 512, Long = Ends | Sums };
 
 struct Test {
     std::string id, card, title, level, special;
     bool ldm = false;
     unsigned log = 0;
     std::vector<int> watch;
+    int every = 32;                         // long runs: values between checksums, and watched objects, every so many steps
     int blocks = 0;                         // every so many steps checksums of where all grouped objects are that are no decoration
     std::vector<Run> runs;
 };

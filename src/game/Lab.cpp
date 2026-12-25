@@ -45,6 +45,7 @@ void Lab::beginTest(Test const& test, Run const& run, GJBaseGameLayer* layer) {
     if (run.from > 0) m_from = run.from;
     line("run") << run.name;
     m_blocksEvery = test.blocks;
+    m_every = test.every;
     if (m_blocksEvery) for (auto* object : CCArrayExt<GameObject*>(layer->m_objects)) if (object && inBlock(object)) m_blocks.push_back(object);
     if (test.watch.empty()) return;
     for (auto* object : CCArrayExt<GameObject*>(layer->m_objects)) {
@@ -129,7 +130,7 @@ void Lab::sampleLayer(char const* tag) {
 }
 
 void Lab::sampleObjects(char const* tag) {
-    if (!logging()) return;
+    if (!(m_channels & Long ? ending() && tag[1] == 'e' && full() : logging())) return;
     for (std::size_t i = 0; i < m_watched.size(); ++i) {
         std::array<std::uint64_t, ObjectWords> now;
         readObject(m_watched[i], now);
@@ -146,7 +147,7 @@ struct Sum {
     std::uint32_t done() const { return static_cast<std::uint32_t>(h ^ h >> 32); }
 };
 
-// What the replica has no value for, or only sometimes. They are still in the values written every `SumsFull` steps.
+// What the replica has no value for, or only sometimes. They are still in the values written every so many steps.
 bool inSum(std::string_view word) {
     static constexpr std::string_view out[] = { "slopeId", "topId", "bottomId", "prevTopId", "prevBottomId", "snapped", "slope", "potSlope", "ground",      // these have another number in every level
         "slotD", "camOffY", "camX", "camY", "flyY", "portalY", "centerY", "staticY", "dualStatic", "levelTop", "portal1", "portal2", "timeScale" };
@@ -229,6 +230,7 @@ void Lab::afterReset() {
     m_queueKept = m_layer->m_queuedButtons.size();
     for (auto const& b : m_layer->m_queuedButtons) line("queued") << static_cast<int>(b.m_button) << b.m_isPush << b.m_isPlayer2 << b.m_timestamp;
     if (testing() || logging(Rand)) seeds("reset");
+    if (m_channels & Vary) amounts(false);
     sample("b", m_layer->m_player1);
     if (m_layer->m_gameState.m_isDualMode) sample("b", m_layer->m_player2);
     sampleLayer("lb");
@@ -252,6 +254,7 @@ void Lab::write(When when) {
 void Lab::frameStart(float dt) {
     if (!on()) return;
     m_frameFrom = attempt.next();
+    if (std::exchange(pictured, false) && (logging() || logging(Frames))) log += "pic\n";
     if (testing()) {
         // The person's own keys and clicks would end up behind the inputs the game still keeps from the last frame.
         auto& queue = m_layer->m_queuedButtons;
@@ -290,6 +293,12 @@ void Lab::frameStart(float dt) {
     if (logging(Queue)) for (auto const& b : m_layer->m_queuedButtons) line("queued") << static_cast<int>(b.m_button) << b.m_isPush << b.m_isPlayer2 << b.m_timestamp << m_layer->m_timestamp;
 }
 
+// Long runs: is everything written after this step?
+bool Lab::full() const {
+    int const k = attempt.step();
+    return k % m_every == 0 || k == attempt.death() || k >= attempt.run().end;
+}
+
 void Lab::endStep() {
     if (!m_open) return;
     m_open = false;
@@ -298,7 +307,7 @@ void Lab::endStep() {
     if (m_channels & Sums) {
         if (!ending()) return;
         sumStep();
-        if (attempt.step() % SumsFull && attempt.step() != attempt.death() && attempt.step() < attempt.run().end) return;
+        if (!full()) return;
         line("s") << attempt.step() << 0;
     }
     sample("e", m_layer->m_player1);
@@ -362,6 +371,16 @@ void Lab::seeds(char const* where) {
     out << where << m_layer->m_randomSeed << m_layer->m_replayRandSeed;
     // The game's own generators: triggers, variance index, variance table and random teleport exits.
     for (std::uintptr_t at : { 0x90bf68, 0x90bfd8, 0x90bff0 }) out << *reinterpret_cast<std::uint64_t*>(base::get() + at);
+}
+
+void Lab::amounts(bool table) {
+    if (table) {
+        auto out = line("vtable");
+        for (float const v : m_layer->m_varianceValues) out << v;
+        return;
+    }
+    auto out = line("vary");
+    for (auto* o : CCArrayExt<GameObject*>(m_layer->m_objects)) if (o) out << static_cast<int>(o->m_varianceIndex);
 }
 
 void Lab::object(GameObject* o, bool ask) {

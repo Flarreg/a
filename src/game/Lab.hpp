@@ -4,6 +4,7 @@
 // Log lines (numbers with a dot in the game are raw bits in hex, see src/core/Bits.hpp):
 //   run NAME ...                  start of an attempt
 //   f DT                          a frame starts
+//   pic                           the game has drawn a picture since the last frame (it draws only some of them)
 //   s K FLAGS [DT]                step K starts; flags 1 = half step, 2 = last step of the frame; DT only when it changed
 //   b1 u1 q1 p1 c1 e1 NAME=VALUE  player 1's values that changed: after the buttons, after PlayerObject::update, before and
 //                                 after postCollision, after checkCollisions, at the end of the step. 2 = player 2
@@ -14,6 +15,7 @@
 //   blk K SUM ..                  after step K: a checksum of where every 256 objects of the line `grouped` are (tests with `blocks`)
 //   objs UID ID ..                all objects of a level that is too big for a line each; with x and y for the id 38, which the game adds
 //   wr NAME VALUE CLOCK           a test wrote a value; CLOCK = the player's m_totalTime at that moment
+//   vtable V ..                   the level's 2000 random amounts, and vary I ..: at every reset, where in it every object begins (tests with `vary`)
 //   anything else                 a call of one of the game's functions, see Hooks.cpp
 #include "core/Attempt.hpp"
 #include "Words.hpp"
@@ -30,6 +32,7 @@ public:
     Attempt attempt;
     std::string log;
     bool passInput = false;    // set while a test presses a key or a mouse button itself
+    bool pictured = false;     // the game drew a picture since the last frame: the camera then starts from what was drawn
     int falling[3] = {};       // last logged answer of playerIsFallingBugged per player, -1 = none yet
 
     Mode mode() const { return m_mode; }
@@ -64,6 +67,7 @@ public:
     void frameEnd();
 
     void seeds(char const* where);
+    void amounts(bool table);       // what Areas with random amounts and Advanced Follows draw from
     // One line about an object, or about all objects of a level. `ask` also calls the game's hitbox getters.
     void object(GameObject* object, bool ask);
     void objects(GJBaseGameLayer* layer, bool ask);
@@ -83,7 +87,7 @@ private:
     float m_stepTime = 0;
     float m_updateTime[2] = {};
     std::vector<GameObject*> m_blocks;      // grouped objects that are no decoration, in the level's order
-    int m_blocksEvery = 0;
+    int m_blocksEvery = 0, m_every = 1;
     std::size_t m_given = 0;       // how many of the run's queued inputs the game has got
     bool m_firstGiven = false;     // and those of step 0
     std::size_t m_queueKept = 0;   // inputs the game itself has not used yet; everything behind them came from the person
@@ -93,6 +97,7 @@ private:
     void begin(Mode mode, GJBaseGameLayer* layer);
     void write(When when);
     void endStep();
+    bool full() const;
     void sampleLayer(char const* tag);
     void sampleObjects(char const* tag);
     void sumStep();

@@ -148,6 +148,7 @@ unsigned readChannels(Json const& list) {
         else if (s == "quiet") out |= Quiet;
         else if (s == "ends") out |= Ends;
         else if (s == "sums") out |= Sums;
+        else if (s == "vary") out |= Vary;
         else fail("log channel is unknown: " + s);
     }
     return out;
@@ -165,6 +166,7 @@ Test readTest(Json const& v) {
         t.ldm = flag(v, "ldm");
         if (v.contains("log")) t.log = readChannels(v["log"]);
         if (v.contains("watch")) for (auto const& g : v["watch"]) t.watch.push_back(whole(g, "watch"));
+        if (v.contains("every") && (t.every = whole(v["every"], "every")) < 1) fail("every needs a number of steps");
         if (v.contains("blocks") && (t.blocks = whole(v["blocks"], "blocks")) < 1) fail("blocks needs a number of steps");
         for (auto const& run : v["runs"]) t.runs.push_back(readRun(run));
         if (!t.level.empty() && t.runs.empty()) fail("has no runs");
