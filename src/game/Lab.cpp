@@ -410,9 +410,12 @@ void Lab::object(GameObject* o, bool ask) {
 void Lab::objectNumbers(GJBaseGameLayer* layer) {
     {
         auto out = line("objs");
+        int next = -1;
         for (auto* o : CCArrayExt<GameObject*>(layer->m_objects)) {
             if (!o) continue;
-            out << uid(o) << o->m_objectID;
+            if (int const own = uid(o); own != next) out << "u" + std::to_string(own), next = own;
+            ++next;
+            out << o->m_objectID;
             if (o->m_objectID == 38) out << o->m_positionX << o->m_positionY;
         }
     }

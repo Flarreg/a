@@ -296,8 +296,8 @@ def as_test(c, id=None):
         if c['tps']: r['tps'] = c['tps']; r['way'] = c['way']
         r['tseed'] = 1000 + i; r['seed'] = 2000 + i
         runs.append(r)
-    t = dict(id=id or c['name'], card='RAND', title='Random level ' + c['name'], level=c['level'], log=['sums', 'frames'] + (['rand'] if c['name'][0] != 't' and any(',3022,' in ',' + o or ',2902,' in ',' + o for o in c['level'].split(';')) else []), every=8, runs=runs)
-    if c['watch']: t['watch'] = c['watch']; t['every'] = 16 if c['name'][0] == 't' else 8
+    t = dict(id=id or c['name'], card='RAND', title='Random level ' + c['name'], level=c['level'], log=['sums', 'frames'] + (['rand'] if c['name'][0] != 't' and any(',3022,' in ',' + o or ',2902,' in ',' + o for o in c['level'].split(';')) else []), every=16, runs=runs)
+    if c['watch']: t['watch'] = c['watch']; t['every'] = 16
     return t
 
 

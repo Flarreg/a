@@ -54,7 +54,7 @@ def wild(seed, end, rate=1 / 32, players=2):
     return out
 
 
-def whole(id, title, level, runs, **opt): test(id, 'WHOLE', title, level, runs, **{**dict(log=['sums', 'frames', 'vary'], blocks=60), **opt})
+def whole(id, title, level, runs, **opt): test(id, 'WHOLE', title, level, runs, **{**dict(log=['sums', 'frames'] + ['vary'] * id.startswith('OXYGEN'), blocks=60), **opt})
 
 
 def whole_levels(folder):
@@ -198,46 +198,46 @@ def rules():
     row_ = [obj(1, 330 + 30 * i, 300, k57=1) for i in range(20)]
     for tag, k in (('plain', dict(k10=999, k90=1)), ('late', dict(k10=10, k90=1, k91=0.0981482)), ('soft', dict(k10=5, k90=0.1)), ('offset', dict(k10=5, k90=0.5, k92=30)), ('slow', dict(k10=5, k90=1, k105=2)), ('all', dict(k10=2, k90=0.3, k91=0.25, k92=-45, k105=1.5)), ('short', dict(k10=0.5, k90=0.5))):
         for m in ('cube', 'ship'):
-            test(f'N-followY-{tag}-{m}', 'NEW', f'Follow Player Y, {tag}, {m}', level(row_ + [obj(1814, 150, 15, k51=1, **k)], **mode(m)), [run('buttons', 700, tap(150, 40) + tap(260, 5) + tap(330, 60) + tap(480, 90)), run('again', 700, tap(150, 40) + tap(260, 5))], watch=[1], log=['frames', 'ends'], every=4)
+            test(f'N-followY-{tag}-{m}', 'NEW', f'Follow Player Y, {tag}, {m}', level(row_ + [obj(1814, 150, 15, k51=1, **k)], **mode(m)), [run('buttons', 700, tap(150, 40) + tap(260, 5) + tap(330, 60) + tap(480, 90)), run('again', 700, tap(150, 40) + tap(260, 5))], watch=[1], log=['frames', 'sums'], every=4)
         test(f'N-followY-{tag}-6000', 'NEW', f'Follow Player Y, {tag}, at 6000 steps a second', level(row_[:3] + [obj(1814, 150, 15, k51=1, **k)], **mode('ship')), [run('buttons', 9000, tap(4000, 1000) + tap(6500, 200), tps=6000)], watch=[1], log=['frames', 'sums'], every=60)
     goal = [obj(1764, 600, 200, k57=2), obj(1, 700, 200, k57=3), obj(1, 760, 260, k57=3)]
     for tag, k in (('plain', dict(k51=2, k350=1)), ('still', dict(k51=2, k350=1, k352=1)), ('group', dict(k51=3, k350=1)), ('nowhere', dict(k350=1)), ('force', dict(k51=2, k347=1, k350=1, k348=5)), ('gravity', dict(k51=2, k350=1, k354=1)), ('gravity-up', dict(k51=2, k350=1, k354=2)), ('toggle', dict(k51=2, k350=1, k354=3)), ('snap', dict(k51=2, k350=1, k510=1)), ('camera', dict(k51=2, k350=1, k464=1))):
         for how, more in (('crossed', {}), ('touched', dict(k11=1)), ('spawned', dict(k62=1, k57=9))):
             for dual in (0, 1):
                 things = goal + [obj(3022, 300, 15, **k, **more)] + ([obj(1268, 280, 300, k51=9)] if how == 'spawned' else [])
-                test(f'N-teleport-{tag}-{how}{"-dual" if dual else ""}', 'NEW', f'Teleport trigger, {tag}, {how}{", in a dual" if dual else ""}', level(things, **mode('ship', kA8=dual)), [run('press', 330, tap(200, 25), death='pass')], log=['frames', 'rand', 'ends'], every=4, **{'watch': [2]})
+                test(f'N-teleport-{tag}-{how}{"-dual" if dual else ""}', 'NEW', f'Teleport trigger, {tag}, {how}{", in a dual" if dual else ""}', level(things, **mode('ship', kA8=dual)), [run('press', 330, tap(200, 25), death='pass')], log=['frames', 'rand', 'sums'], every=4, **{'watch': [2]})
         for where in (45, 75):
-            test(f'N-orb-{tag}-{where}', 'NEW', f'Teleport orb at {where}, {tag}', level(goal + [obj(3027, 300, where, **k)]), [run('press', 330, tap(215, 15), death='pass'), run('hold', 330, [[190, 1], [260, 0]], death='pass'), run('late', 330, tap(236, 3), death='pass')], log=['frames', 'rand', 'ends'])
+            test(f'N-orb-{tag}-{where}', 'NEW', f'Teleport orb at {where}, {tag}', level(goal + [obj(3027, 300, where, **k)]), [run('press', 330, tap(215, 15), death='pass'), run('hold', 330, [[190, 1], [260, 0]], death='pass'), run('late', 330, tap(236, 3), death='pass')], log=['frames', 'rand', 'sums'], every=4)
     for oid in (35, 67, 140, 1332, 3005):
         for turn in (0, 90, 180, 270):
             for m in ('cube', 'ball', 'wave'):
                 if turn and m != 'cube': continue
-                test(f'N-reverse-{oid}-{turn}-{m}', 'NEW', f'Pad {oid} with Reverse, turned {turn}, {m}', level([obj(oid, 450, 15 if turn else 2, k117=1, k6=turn)] + ([obj(287, 60, 400)]), **mode(m)), [run('run', 520, tap(400, 6), death='pass')], log=['frames', 'ends'])
+                test(f'N-reverse-{oid}-{turn}-{m}', 'NEW', f'Pad {oid} with Reverse, turned {turn}, {m}', level([obj(oid, 450, 15 if turn else 2, k117=1, k6=turn)] + ([obj(287, 60, 400)]), **mode(m)), [run('run', 520, tap(400, 6), death='pass')], log=['frames', 'sums'], every=4)
     for oid in (36, 84, 141, 1022, 1330, 1333, 1704, 1751, 3004):
-        test(f'N-reverse-{oid}', 'NEW', f'Orb {oid} with Reverse', level([obj(oid, 450, 45, k117=1)]), [run('press', 520, tap(330, 12), death='pass')], log=['frames', 'ends'])
+        test(f'N-reverse-{oid}', 'NEW', f'Orb {oid} with Reverse', level([obj(oid, 450, 45, k117=1)]), [run('press', 520, tap(330, 12), death='pass')], log=['frames', 'sums'], every=4)
     for tag, k in (('free', dict(k111=1)), ('back', dict(k111=0)), ('free-settings', dict(k111=1, k112=1, k113=20, k114=0.2)), ('settings', dict(k112=1, k113=5, k114=1)), ('grid', dict(k111=1, k370=1)), ('no-grid', dict(k370=1))):
         for m in ('ship', 'wave', 'ball'):
             things = [obj(2925, 600, 15, **k), obj(PORTAL[m], 1000, 285), obj(2925, 1300, 15, k111=0)] + ([obj(2925, 300, 15, k111=1)] if tag == 'back' else [])
-            test(f'N-camera-{tag}-{m}', 'NEW', f'Edit Camera Mode {tag}, {m}', level(things, **mode(m)), [run('hold', 1200, [[250, 1], [420, 0], [700, 1], [820, 0]], death='pass')], log=['frames', 'ends'])
+            test(f'N-camera-{tag}-{m}', 'NEW', f'Edit Camera Mode {tag}, {m}', level(things, **mode(m)), [run('hold', 1200, [[250, 1], [420, 0], [700, 1], [820, 0]], death='pass')], log=['frames', 'sums'], every=4)
     for tag, k in (('equal', dict(k77=3, k88=0)), ('larger', dict(k77=2, k88=1)), ('smaller', dict(k77=2, k88=2))):
         things = [obj(1, 900, 195, k57=1)] + [obj(1817, 120 + 60 * i, 15, k80=1, k77=1) for i in range(5)] + [obj(1811, 150 + 60 * i, 300, k80=1, k51=1, k56=i % 2, **k) for i in range(5)]
-        test(f'N-instant-{tag}', 'NEW', f'Instant Count, {tag}', level(things), [run('run', 400)], watch=[1], log=['frames', 'ends'])
+        test(f'N-instant-{tag}', 'NEW', f'Instant Count, {tag}', level(things), [run('run', 400)], watch=[1], log=['frames', 'sums'], every=4)
     for tag, k in (('p2', dict(k200=1)), ('p2-x', dict(k200=1, k306=1)), ('p2-speed', dict(k200=1, k367=1, k334=1)), ('p2-alone', dict(k200=1))):
-        test(f'N-advanced-{tag}', 'NEW', f'Advanced Follow of player 2, {tag}', level([obj(1, 300, 400, k57=1), obj(3016, 150, 15, k51=1, **k)] + row(0, 1500, 255), **mode('cube', kA8=0 if tag == 'p2-alone' else 1)), [run('run', 600, tap(200, 20))], watch=[1], log=['frames', 'rand', 'ends'])
+        test(f'N-advanced-{tag}', 'NEW', f'Advanced Follow of player 2, {tag}', level([obj(1, 300, 400, k57=1), obj(3016, 150, 15, k51=1, **k)] + row(0, 1500, 255), **mode('cube', kA8=0 if tag == 'p2-alone' else 1)), [run('run', 600, tap(200, 20))], watch=[1], log=['frames', 'rand', 'sums'], every=4)
     lots = [obj(1, 900 + 60 * i, 400, k57=11 + i) for i in range(4)] + [obj(1049, 0, 700 + 30 * i, k51=11 + i, k56=0, k62=1, k57=21 + i) for i in range(4)]
     for tag, text in (('equal', '21.100.22.100.23.100'), ('uneven', '21.1.22.7.23.0.24.3'), ('one', '21.5'), ('zero', '21.0.22.0'), ('two', '21.50.22.50')):
-        test(f'N-random-{tag}', 'NEW', f'Advanced Random, {tag}', level(lots + [obj(2068, 150, 15, k152=text), obj(2068, 210, 15, k152=text), obj(747, 400, 45, k54=0)]), [run(f'try {i}', 340, tseed=1000 + 7919 * i, seed=5) for i in range(12)], watch=[11, 12, 13, 14], log=['frames', 'ends', 'rand'])
+        test(f'N-random-{tag}', 'NEW', f'Advanced Random, {tag}', level(lots + [obj(2068, 150, 15, k152=text), obj(2068, 210, 15, k152=text), obj(747, 400, 45, k54=0)]), [run(f'try {i}', 340, tseed=1000 + 7919 * i, seed=5) for i in range(12)], watch=[11, 12, 13, 14], log=['frames', 'sums', 'rand'], every=16)
     for chance in (0, 1, 50, 99, 100):
-        test(f'N-chance-{chance}', 'NEW', f'Random trigger, chance {chance}', level(lots + [obj(1912, 150, 15, k51=21, k71=22, k10=chance), obj(1912, 210, 15, k51=23, k71=24, k10=chance), obj(747, 400, 45, k54=0)]), [run(f'try {i}', 340, tseed=2000 + 7919 * i, seed=5) for i in range(12)], watch=[11, 12, 13, 14], log=['frames', 'ends', 'rand'])
+        test(f'N-chance-{chance}', 'NEW', f'Random trigger, chance {chance}', level(lots + [obj(1912, 150, 15, k51=21, k71=22, k10=chance), obj(1912, 210, 15, k51=23, k71=24, k10=chance), obj(747, 400, 45, k54=0)]), [run(f'try {i}', 340, tseed=2000 + 7919 * i, seed=5) for i in range(12)], watch=[11, 12, 13, 14], log=['frames', 'sums', 'rand'], every=16)
     for oid in (45, 46):
-        test(f'N-mirror-{oid}', 'NEW', f'Mirror portal {oid} in a dual', level([obj(oid, 450, 45, k57=1), obj(oid, 600, 255, k57=1), obj(oid, 750, 150, k57=1, k128=1, k129=6)] + row(0, 1800, 315), kA8=1), [run('run', 800, tap(300, 10), death='pass')], watch=[1], log=['frames', 'ends'])
+        test(f'N-mirror-{oid}', 'NEW', f'Mirror portal {oid} in a dual', level([obj(oid, 450, 45, k57=1), obj(oid, 600, 255, k57=1), obj(oid, 750, 150, k57=1, k128=1, k129=6)] + row(0, 1800, 315), kA8=1), [run('run', 800, tap(300, 10), death='pass')], watch=[1], log=['frames', 'sums'], every=4)
     for oid in (200, 201, 202, 203, 1334, 10, 11, 2926, 13, 99, 101, 286, 287, 2064):
-        test(f'N-both-{oid}', 'NEW', f'Portal {oid} that both players touch, one after the other', level([obj(oid, 450, 150, k57=1, k128=1, k129=6), obj(oid, 900, 150, k57=1, k128=1, k129=6, k99=1)] + row(0, 1800, 315), kA8=1), [run('run', 900, tap(300, 10), death='pass')], watch=[1], log=['frames', 'ends'])
+        test(f'N-both-{oid}', 'NEW', f'Portal {oid} that both players touch, one after the other', level([obj(oid, 450, 150, k57=1, k128=1, k129=6), obj(oid, 900, 150, k57=1, k128=1, k129=6, k99=1)] + row(0, 1800, 315), kA8=1), [run('run', 900, tap(300, 10), death='pass')], watch=[1], log=['frames', 'sums'], every=4)
     for tag, k in (('p1-off', dict(k165=1)), ('p2-off', dict(k199=1)), ('both-off', dict(k165=1, k199=1)), ('unlink', dict(k160=1))):
-        test(f'N-options-{tag}', 'NEW', f'Options trigger, {tag}', level([obj(2899, 300, 15, **k), obj(2899, 900, 15, **{a: -1 for a in k}), obj(11, 600, 45)] + row(0, 1800, 315), kA8=1, kA10=1), [run('buttons', 900, tap(150, 100) + tap(300, 20) + tap(400, 30, 2) + tap(560, 200) + tap(760, 10, 2), death='pass')], log=['frames', 'ends'])
+        test(f'N-options-{tag}', 'NEW', f'Options trigger, {tag}', level([obj(2899, 300, 15, **k), obj(2899, 900, 15, **{a: -1 for a in k}), obj(11, 600, 45)] + row(0, 1800, 315), kA8=1, kA10=1), [run('buttons', 900, tap(150, 100) + tap(300, 20) + tap(400, 30, 2) + tap(560, 200) + tap(760, 10, 2), death='pass')], log=['frames', 'sums'], every=4)
     for tag, k in (('jump', dict(k540=1)), ('move', dict(k541=1)), ('turn', dict(k542=1)), ('slide', dict(k543=1)), ('all', dict(k540=1, k541=1, k542=1, k543=1))):
         for m in ('cube', 'ship', 'robot'):
-            test(f'N-control-{tag}-{m}', 'NEW', f'Player Control stop {tag}, {m}', level([obj(1932, 450, 15, **k), obj(1932, 700, 15, k540=0)], **mode(m)), [run('hold', 700, [[330, 1], [420, 0], [500, 1], [510, 0]], death='pass')], log=['frames', 'ends'])
+            test(f'N-control-{tag}-{m}', 'NEW', f'Player Control stop {tag}, {m}', level([obj(1932, 450, 15, **k), obj(1932, 700, 15, k540=0)], **mode(m)), [run('hold', 700, [[330, 1], [420, 0], [500, 1], [510, 0]], death='pass')], log=['frames', 'sums'], every=4)
 
 
 def rare():
