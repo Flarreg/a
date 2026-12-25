@@ -1,0 +1,72 @@
+{
+	"geode": "6.1.0",
+	"gd": {
+		"win": "2.2091",
+		"android": "2.2091",
+		"mac": "2.2091",
+		"ios": "2.2091"
+	},
+	"id": "memleak.logger",
+	"name": "MemLeak Lab",
+	"version": "v3.5.0",
+	"developer": "memleak",
+	"description": "Logs one run of MEMORY LEAK (planet section, game setup: OS, CPU, settings, loaded modules, Mega Hack settings, and the level copy). Jump input is off and noclip is on while it runs. At the end it saves one zip and copies it to the clipboard, ready to paste.",
+	"settings": {
+		"mode": {
+			"type": "string",
+			"name": "Mode",
+			"description": "Log only: record one normal run in full detail. Seed sweep: test each seed in the Seeds list and save its full planet path. Verify: test each seed and only record whether the planets land. Force test: put the planets on their gate markers at the end check and record whether the game accepts it.",
+			"default": "Log only",
+			"one-of": [
+				"Log only",
+				"Seed sweep",
+				"Verify",
+				"Force test"
+			]
+		},
+		"seeds": {
+			"type": "string",
+			"name": "Seeds",
+			"description": "Comma-separated planet seeds to test in Seed sweep / Verify mode. Write file to read seeds.txt from the mod's save folder instead.",
+			"default": "80085,1,2,3,123456,8388608,16777215,4660,11259375,2097152,5000000,12345678,6666666,9999999,314159,271828,80085"
+		},
+		"force-tests": {
+			"type": "string",
+			"name": "Force tests",
+			"description": "Force test mode only. Semicolon-separated tests, one per attempt. 'off X Y' = all planets on their markers moved by X,Y. 'kick P T' = planets on markers, then planet P pushed away T ticks after the gate.",
+			"default": "off 0 0; off 0.5 0; off -0.5 0; off 0 0.5; off 0 -0.5; off 0.8 0; off -0.8 0; off 0 0.8; off 0 -0.8; kick 397 20; kick 397 40; kick 403 43; kick 403 63; kick 400 66; kick 400 86; off 0 0"
+		},
+		"turbo": {
+			"type": "int",
+			"name": "Turbo",
+			"description": "Physics updates per frame (1 = normal speed). Higher runs the level faster. Does not change the physics.",
+			"default": 1,
+			"min": 1,
+			"max": 30
+		},
+		"auto-restart": {
+			"type": "bool",
+			"name": "Auto restart",
+			"description": "In Seed sweep / Verify mode, restart the level automatically after each planet check.",
+			"default": false
+		},
+		"noclip": {
+			"type": "bool",
+			"name": "Built-in noclip",
+			"description": "Ignore deaths so the level always reaches the planets.",
+			"default": true
+		},
+		"block-fake-crash": {
+			"type": "bool",
+			"name": "Block fake-crash slowdown",
+			"description": "Undo the fake crash's slow-motion so the planets keep moving at normal speed after the end check. Use with Log only to record the planets' real motion after the gate.",
+			"default": false
+		},
+		"restart-list": {
+			"type": "bool",
+			"name": "Restart seed list",
+			"description": "Turn on to start the Seeds list from the first seed again (turns itself off).",
+			"default": false
+		}
+	}
+}

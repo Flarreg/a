@@ -1,0 +1,53 @@
+name: Build Geode Mod
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "**"
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+        - name: Windows
+          os: windows-latest
+
+    name: ${{ matrix.config.name }}
+    runs-on: ${{ matrix.config.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the mod
+        uses: geode-sdk/build-geode-mod@main
+        with:
+          combine: true
+          bindings-ref: 178796ab4fcbeb85001abc6c5c06dcf1e02e1029
+          configure-args: -DSKIP_BUILDING_CODEGEN=OFF
+
+  package:
+    name: Package builds
+    runs-on: ubuntu-latest
+    needs: ['build']
+    permissions:
+      contents: write
+
+    steps:
+      - uses: geode-sdk/build-geode-mod/combine@main
+        id: build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Build Output
+          path: ${{ steps.build.outputs.build-output }}
+
+      - name: Publish as a release (public download)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: lab-2074
+          name: MemLeak Lab for GD 2.2074
+          files: ${{ steps.build.outputs.build-output }}/*.geode
+          make_latest: true
