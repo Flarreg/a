@@ -196,6 +196,7 @@ void Lab::sumBlocks() {
         putHex(log, sum.done(), 8);
     }
     log += '\n';
+    line("rnd") << attempt.step() << static_cast<std::uint32_t>(*reinterpret_cast<std::uint64_t*>(base::get() + 0x90bf68));
 }
 
 // ---- the attempt ----
@@ -359,7 +360,8 @@ void Lab::afterSetVelocity(PlayerObject* player, int type) {
 void Lab::frameEnd() {
     if (!on()) return;
     endStep();
-    if (logging(Frames)) line("n") << attempt.next() - m_frameFrom;
+    // A new time warp ends a frame before all of its steps are played: their length says how many were planned.
+    if (logging(Frames)) line("n") << attempt.next() - m_frameFrom << m_stepTime;
     m_queueKept = m_layer->m_queuedButtons.size();
     if (log.size() > LogLimit) m_channels |= Quiet;     // a level nobody ever leaves
 }

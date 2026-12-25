@@ -13,6 +13,7 @@
 //   M1 DWORDS / m1 WHERE OFFSET=DWORD   all of the player's memory once, then every changed word (runs with `raw`)
 //   h SUM                         instead of all values: a checksum of them at the end of the step (runs with `sums`)
 //   blk K SUM ..                  after step K: a checksum of where every 256 objects of the line `grouped` are (tests with `blocks`)
+//   rnd K STATE                   the generator of the random triggers at the same moment
 //   objs UID ID ..                all objects of a level that is too big for a line each; with x and y for the id 38, which the game adds
 //   wr NAME VALUE CLOCK           a test wrote a value; CLOCK = the player's m_totalTime at that moment
 //   vtable V ..                   the level's 2000 random amounts, and vary I ..: at every reset, where in it every object begins (tests with `vary`)

@@ -17,7 +17,7 @@
 //   cr P RET                         checkCollisions returned something else than 0
 //   die P U ID OUTER  win X Y  complete   destroyPlayer (OUTER: the object is tested as an oriented box), end animation, levelComplete
 //   tw V                             updateTimeWarp
-// With the channel: ph NAME ... (phases), rlv RET ... (queue), rects ... (rects), obb ... (obb), delta ..., n STEPS (frames), seeds ... (rand)
+// With the channel: ph NAME ... (phases), rlv RET ... (queue), rects ... (rects), obb ... (obb), delta ..., n STEPS LENGTH*60 (frames), seeds ... (rand)
 #include "Lab.hpp"
 #include "Recorder.hpp"
 
