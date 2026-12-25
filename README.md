@@ -1,22 +1,39 @@
-# MemLeak Logger (read-only diagnostics)
+# MemLeak Lab
 
-Logs, every physics tick while the player is between X 31000 and 36500 in MEMORY LEAK:
-items 574 (planet seed), 629 (entered code), 628, 2003; the three planet collision blocks;
-the three hidden markers; the two end-check blocks; player position. Also a row on every reset.
-It changes nothing in the game.
+A Geometry Dash mod for picking apart the ending of MEMORY LEAK (the GDC2 version): the three orbiting planets, the code you enter by dying in the windows, and the check at the end. It writes down what the planets do on every physics step and can test seeds and codes by itself.
 
-## Versions
-Targets Geode 6.1.0 and Geometry Dash 2.2091. If your versions differ, change `"geode"` and `"gd"` in `mod.json`.
+It changes the game while it's on: noclip, faster physics, automatic restarts, forced deaths and moved planets, depending on the settings. Turn off **Enabled** in the mod's settings when you just want to play.
 
-## Build (no compiler needed)
-1. Create a new GitHub repository and upload these files (keep the `.github/workflows` folder).
-2. The **Actions** tab builds it automatically. Download the **Build Output** artifact.
-3. Put `memleak.logger.geode` into your Geode `mods` folder and restart GD.
+Needs Geometry Dash 2.2091 and Geode 6.1.0. The current version is 4.1.0.
 
-## Use
-1. Logging is per physics tick, so FPS doesn't matter. Turn on Noclip (e.g. Eclipse Menu). Leave Speedhack off.
-2. Play the verifier's version (MEMORY LEAK GDC2) from the very start through the planets to the end.
-   Noclip is fine. Practice mode is fine.
-3. The CSV is in the mod's save folder (`geode/mods/memleak.logger/` inside your GD save folder,
-   e.g. `%LOCALAPPDATA%\GeometryDash\geode\mods\memleak.logger\` on Windows).
-4. Send the CSV.
+## Download
+
+- [Windows, Steam Deck and Linux](https://github.com/Flarreg/a/releases/tag/lab-2091-win)
+- [Windows and iOS in one file](https://github.com/Flarreg/a/releases/tag/lab-2091)
+
+Put `memleak.logger.geode` in Geode's `mods` folder and restart the game. What the modes do is in [about.md](about.md), which is also the mod's page in the game.
+
+## The code
+
+| File | What it does |
+|---|---|
+| `src/main.cpp` | hooks into the game and calls the rest |
+| `src/Settings` | reads the mod's settings |
+| `src/Level` | finds the planets, their markers and the end check |
+| `src/Logs` | the CSV files |
+| `src/SeedTest` | Seed sweep and Verify |
+| `src/ForceTest` | Force test |
+| `src/AutoTest` | Auto test and Macro mode |
+| `src/RealPath` | speed portals, speed override and the freeze test |
+| `src/Preset.cpp` | the settings this version starts with |
+
+GitHub builds the Windows version on every push, only to check that it compiles. To put a new version up for download, open **Actions**, pick **Build MemLeak Lab** and press **Run workflow**. That replaces the files in both downloads above.
+
+## My other mods
+
+These have their own branches here:
+
+- **Physics Lab** measures the game's physics: [code](https://github.com/Flarreg/a/tree/physics-lab), [download](https://github.com/Flarreg/a/tree/physics-lab-download)
+- **Sharp Textures** gives level textures 2x detail for 4K showcases: [code](https://github.com/Flarreg/a/tree/sharp-textures)
+
+Old MemLeak versions are on the [old](https://github.com/Flarreg/a/tree/old) branch.
