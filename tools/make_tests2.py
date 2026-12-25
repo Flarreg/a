@@ -370,6 +370,24 @@ def gaps():
              [run('ride', 760, y=150.0, death='pass'), run('jump', 760, tap(200, 6) + tap(400, 30) + tap(600, 4), y=150.0, death='pass')], watch=[1], log=['frames', 'ends'], every=4)
 
 
+def every_rate(last=20000, group=100):
+    """Every whole step rate from 1 to 20,000, with both kinds of bypass: how frames are cut, and what a player does in the first steps. These are
+    short. A whole jump at every 500th rate shows what adds up. At the very end of the suite: the rest is safe if somebody stops here."""
+    def body(m): return level([obj(289, 300, 15), obj(36, 45, 45)], **mode(m))
+    for n, tps in enumerate(range(500, last + 1, 500)):
+        m, keys = list(MODES)[n % 8], [i for a, b in ((0.05, 0.12), (0.2, 0.2042), (0.25, 0.4), (0.5, 0.504)) for i in ([round(a * tps), 1], [max(round(b * tps), round(a * tps) + 1), 0])]
+        test(f'V-long-{tps}', 'RATE', f'{m} for 0.7 s at {tps} steps a second', body(m), [run(way, round(0.7 * tps), keys, tps=tps, way=way, death='pass') for way in ('patch', 'call')], log=['sums', 'frames'], every=2000, each=40)
+    # Patch runs whole frames of 1/60 s, at least three of them, so that what is left of one frame reaches the next.
+    for first in range(1, last, group):
+        m = list(MODES)[first // group % 8]
+        runs = []
+        for tps in range(first, min(first + group, last + 1)):
+            short = min(120, max(4, 3 * tps))
+            keys = [k for k in ([2, 1], [short // 2, 0], [short // 2 + 10, 1]) if k[0] < short]
+            for way in ('patch', 'call'): runs.append(run(f'{tps} {way}', max(short, int(2.5 * tps / 60)) if way == 'patch' else short, keys, tps=tps, way=way, death='pass'))
+        test(f'V-{first}', 'RATE', f'{m} at every rate from {first} to {first + group - 1}', body(m), runs, log=['sums', 'frames'], every=100000, each=40)
+
+
 # ------------------------------------------------------------------------------------------------ all of it
 
 def main():
@@ -385,6 +403,7 @@ def main():
     # Left out: levels in which something is thrown billions of units away or nowhere at all; the real game would ask for a list that long.
     if chosen: TESTS.extend(t for t in json.load(open(chosen)) if t['id'] not in TOO_FAR)
     rare()
+    every_rate()
     picked = [t for t in TESTS if not only or t['id'].startswith(only)]
     seen = set()
     for t in picked:
