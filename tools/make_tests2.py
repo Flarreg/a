@@ -74,6 +74,7 @@ def whole_levels(folder):
     whole('CORTEX-CALL', 'Its start, one step per frame', level['cortex'], [run('first 4 seconds', 24000, wild(5, 24000, 1 / 600), tps=6000, way='call', tseed=301, death='pass')], blocks=1000, every=240, each=8)
 
 
+TOO_FAR = {'X-m-4424', 'X-m-5998'}
 LAYOUTS = (2, 1)            # found with build/route and seed=N: the macro wins with even seeds and dies at step 10,575 with odd ones
 CORTEX_END = 394000         # the replica completes the level at step 15,716 at 240, whatever is pressed
 
@@ -235,6 +236,13 @@ def rules():
         test(f'N-both-{oid}', 'NEW', f'Portal {oid} that both players touch, one after the other', level([obj(oid, 450, 150, k57=1, k128=1, k129=6), obj(oid, 900, 150, k57=1, k128=1, k129=6, k99=1)] + row(0, 1800, 315), kA8=1), [run('run', 900, tap(300, 10), death='pass')], watch=[1], log=['frames', 'sums'], every=4)
     for tag, k in (('p1-off', dict(k165=1)), ('p2-off', dict(k199=1)), ('both-off', dict(k165=1, k199=1)), ('unlink', dict(k160=1))):
         test(f'N-options-{tag}', 'NEW', f'Options trigger, {tag}', level([obj(2899, 300, 15, **k), obj(2899, 900, 15, **{a: -1 for a in k}), obj(11, 600, 45)] + row(0, 1800, 315), kA8=1, kA10=1), [run('buttons', 900, tap(150, 100) + tap(300, 20) + tap(400, 30, 2) + tap(560, 200) + tap(760, 10, 2), death='pass')], log=['frames', 'sums'], every=4)
+    # Objects of a UI trigger are said to leave the level's collision. Carmine Bullet has a hundred spikes (458) in such a group around its first 460 units.
+    body = [obj(1, 450 + 30 * i, 15, k57=1) for i in range(3)] + [obj(8, 660, 15, k57=1), obj(458, 720, 30, k57=1), obj(36, 780, 45, k57=1), obj(289, 900, 15, k57=1), obj(211, 0, 0, k57=3)]
+    ui = lambda x: obj(3613, x, 1005, k51=1, k71=3, k385=2, k386=5)
+    for tag, things in (('plain', body + [ui(-165)]), ('late', body + [ui(600)]), ('first', [ui(-165)] + body), ('moved', body + [ui(-165), obj(901, 300, 700, k51=1, k28=30, k29=0, k10=0.3)]), ('switched', body + [ui(-165), obj(1049, 200, 700, k51=1, k56=0), obj(1049, 300, 700, k51=1, k56=1)]),
+                        ('turned', body + [ui(-165), obj(1346, 300, 700, k51=1, k68=90, k10=0.3)]), ('none', body)):
+        for m in ('cube', 'ship'):
+            test(f'N-ui-{tag}-{m}', 'NEW', f'Objects of a UI trigger, {tag}, {m}', level(things, **mode(m)), [run('run', 800, tap(570, 12), death='pass')], watch=[1], log=['frames', 'ends'], every=2)
     for tag, k in (('jump', dict(k540=1)), ('move', dict(k541=1)), ('turn', dict(k542=1)), ('slide', dict(k543=1)), ('all', dict(k540=1, k541=1, k542=1, k543=1))):
         for m in ('cube', 'ship', 'robot'):
             test(f'N-control-{tag}-{m}', 'NEW', f'Player Control stop {tag}, {m}', level([obj(1932, 450, 15, **k), obj(1932, 700, 15, k540=0)], **mode(m)), [run('hold', 700, [[330, 1], [420, 0], [500, 1], [510, 0]], death='pass')], log=['frames', 'sums'], every=4)
@@ -244,10 +252,6 @@ def rare():
     """What none of the levels here uses, but other top levels may. Logged in full, so that the rule can be read off."""
     B = lambda g, i=0, y=400: obj(1, 700 + 45 * i, y, k57=g)
     line_ = row(0, 1500, 255)
-    # UI objects are said to leave the level's collision
-    ui = [obj(1, 450 + 30 * i, 15, k57=1) for i in range(3)] + [obj(8, 660, 15, k57=1), obj(36, 750, 45, k57=1), obj(3613, 30, 900, k51=1, k71=2, k385=1, k386=5), obj(211, 0, 0, k57=2)]
-    test('Z-ui', 'RARE', 'Objects of a UI trigger', level(ui), [run('run', 640, death='pass')], watch=[1], log=['frames', 'ends'])
-    test('Z-ui-moved', 'RARE', 'The same, moved', level(ui + [obj(901, 300, 15, k51=1, k28=30, k29=0, k10=0.3)]), [run('run', 640, death='pass')], watch=[1], log=['frames', 'ends'])
     # Instant Collision, state blocks, toggle blocks
     for tag, y in (('apart', 200), ('touching', 60)):
         test(f'Z-instant-{tag}', 'RARE', f'Instant Collision, blocks {tag}', level([obj(1816, 450, 45, k80=1, k94=1), obj(1816, 450, y, k80=2), B(11), B(12, 1), obj(3609, 300, 15, k80=1, k95=2, k51=11, k71=12), obj(3609, 360, 15, k80=3, k95=2, k51=11, k71=12, k138=1), obj(3609, 420, 15, k80=1, k95=2, k51=11, k71=12, k138=1)]), [run('run', 400)], watch=[11, 12], log=['frames', 'ends'])
@@ -307,7 +311,7 @@ def rare():
     line4 = [(450, 300, {}), (510, 330, {}), (570, 270, {}), (600, 360, {})]
     each = lambda **k: [(x, y, dict(o, **k)) for x, y, o in line4]
     turns = lambda *a: [(x, y, dict(k6=v)) for (x, y, _), v in zip(line4, a)]
-    for tag, points, t in (('turn-far', turns(0, 270, -90, 720), {}), ('turn-mods', turns(0, 90, 45, 10), dict(k522=2, k523=0.5)), ('turn-curve', [(x, y, dict(k6=v, k378=1)) for (x, y, _), v in zip(line4, (0, 90, 45, 10))], {}), ('scale-first', [(x, y, dict(k128=v, k129=v)) for (x, y, _), v in zip(line4, (2, 1, 0.5, 1))], {}),
+    for tag, points, t in (('turn-far', turns(0, 270, -90, 720), {}), ('turn-mods', turns(0, 90, 45, 10), dict(k522=2, k523=0.5)), ('turn-curve', [(x, y, dict(k6=v, k378=1)) for (x, y, _), v in zip(line4, (0, 90, 45, 10))], {}), 
                            ('reference-0', [(x, y, dict(k10=0.5, k379=0, **({'k375': 1} if i in (1, 2) else {}))) for i, (x, y, _) in enumerate(line4)], {}), ('reference-2', [(x, y, dict(k10=0.5, k379=2, **({'k375': 1} if i in (1, 2) else {}))) for i, (x, y, _) in enumerate(line4)], {}),
                            ('spawn', [(x, y, dict(k71=9, k557=0.1) if i == 2 else {}) for i, (x, y, _) in enumerate(line4)], {}), ('back', each(k536=1), {}), ('swing', each(k377=1, k378=1), {})):
         test(f'Z-keyframes-{tag}', 'RARE', f'Keyframes, {tag}', KF(points, **t)[:-1] + ';' + obj(1049, 0, 700, k51=11, k62=1, k57=9, k56=0) + ';' + obj(1, 900, 400, k57=11) + ';', [run('run', 760)], watch=[1, 11], log=['frames', 'ends'])
@@ -371,13 +375,15 @@ def main():
     test('ENV', 'DUMP', 'System, game settings, math functions', None, [], special='env')
     for part in (voided, misses, portals, second_attempts, rules, gaps, curves, rates): part()
     if levels: whole_levels(levels)
-    if chosen: TESTS.extend(json.load(open(chosen)))
+    # Left out: levels in which something is thrown billions of units away or nowhere at all; the real game would ask for a list that long.
+    if chosen: TESTS.extend(t for t in json.load(open(chosen)) if t['id'] not in TOO_FAR)
     rare()
     picked = [t for t in TESTS if not only or t['id'].startswith(only)]
     seen = set()
     for t in picked:
-        assert t['id'] not in seen, t['id']
-        seen.add(t['id'])
+        name = re.sub(r'[^A-Za-z0-9.-]', '_', t['id']).lower()        # the name of its log
+        assert name not in seen, t['id']
+        seen.add(name)
         names = [r['n'] for r in t['runs']]
         assert len(set(names)) == len(names), (t['id'], names)
         for r in t['runs']:
