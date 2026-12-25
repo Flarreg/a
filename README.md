@@ -35,5 +35,3 @@ These have their own branches here:
 
 - **Physics Lab** measures the game's physics: [code](https://github.com/Flarreg/a/tree/physics-lab), [download](https://github.com/Flarreg/a/tree/physics-lab-download)
 - **Sharp Textures** gives level textures 2x detail for 4K showcases: [code](https://github.com/Flarreg/a/tree/sharp-textures)
-
-Old MemLeak versions are on the [old](https://github.com/Flarreg/a/tree/old) branch.
