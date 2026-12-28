@@ -27,7 +27,7 @@ struct Fake : Game {
     std::string log, progress;
     std::map<std::string, std::string> files;
     std::vector<std::string> calls;
-    int loading = 0, leaving = 0, frames = 0, dieAt = -1, updates = 0;
+    int loading = 0, leaving = 0, frames = 0, dieAt = -1, oddAt = -1, updates = 0;
     bool inLevel = false, stuck = false, neverStarts = false, stopped = false, done = false;
     std::string crashIn;
     float x0 = 0;
@@ -52,6 +52,7 @@ struct Fake : Game {
             now.onStep();
             now.endsAt(x0 + 1.5f * static_cast<float>(now.step()));
             if (now.step() == dieAt) now.onDeath();
+            if (now.step() == oddAt) now.saw(0x10002, 0x0003); else now.saw(0x10001, 0x0002);
             if (!crashIn.empty() && now.run().name == crashIn && now.step() == 10) throw Crash("boom");
         }
     }
@@ -297,6 +298,24 @@ int main(int argc, char** argv) {
         CHECK(out.empty());
         volatile double keep = scale(2) + scaleFloat(3) + readMember(new Body {}, 1);
         (void)keep;
+    }
+    {   // a test that does not go as the replica expects is played again, with a window around the first wrong step
+        std::string want; for (int i = 0; i < 60; ++i) want += "00010002";
+        auto const s = suite("{\"id\":\"a\",\"card\":\"c\",\"title\":\"t\",\"level\":\"l\",\"runs\":[{\"n\":\"one\",\"end\":50,\"expect\":\"" + want + "\"},{\"n\":\"two\",\"end\":50}]},"
+            "{\"id\":\"b\",\"card\":\"c\",\"title\":\"t\",\"level\":\"l\",\"runs\":[{\"n\":\"one\",\"end\":50}]}");
+        CHECK(s.tests.size() == 2 && s.tests[0].runs[0].expect.size() == 60 && s.tests[0].runs[0].expect[5] == 0x00010002);
+        for (int const odd : { -1, 20 }) {
+            Fake g; g.oddAt = odd;
+            Runner r(g);
+            r.start(s, {});
+            play(r);
+            CHECK(g.done && !g.stopped && r.finishedTests() == 2);
+            CHECK(g.files["a"].find(odd < 0 ? "miss -1 -1" : "miss 20 20") != std::string::npos);
+            CHECK(g.files.contains("a-why") == (odd >= 0));
+            CHECK(std::ranges::count(g.calls, "run a-why/one") == (odd >= 0) && std::ranges::count(g.calls, "run a-why/two") == 0 && std::ranges::count(g.calls, "run b/one") == 1);
+            CHECK(std::ranges::count(g.calls, "enter b") == 1);
+        }
+        CHECK(!wrong("{\"id\":\"a\",\"card\":\"c\",\"title\":\"t\",\"level\":\"l\",\"runs\":[{\"n\":\"one\",\"end\":5,\"expect\":\"0001000g\"}]}").starts_with("accepted"));
     }
     if (argc > 1) {   // the real test file
         std::ifstream in(argv[1], std::ios::binary);

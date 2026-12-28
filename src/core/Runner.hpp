@@ -4,6 +4,7 @@
 #include "Tests.hpp"
 
 #include <map>
+#include <optional>
 #include <string>
 
 namespace lab {
@@ -56,7 +57,7 @@ public:
 
     bool active() const { return m_phase != Phase::Off; }
     Phase phase() const { return m_phase; }
-    Test const* test() const { return active() && m_index < m_suite.tests.size() ? &m_suite.tests[m_index] : nullptr; }
+    Test const* test() const { return active() && m_index < m_suite.tests.size() ? &current() : nullptr; }
     Progress const& progress() const { return m_progress; }
     int total() const { return static_cast<int>(m_suite.tests.size()); }
     int finishedTests() const { return static_cast<int>(m_progress.done.size()); }
@@ -74,8 +75,15 @@ private:
     int m_stall = 0;
     int m_lastStep = -1;
     bool m_stop = false;
+    // A test in which something was not as the replica expects is loaded and played once more, with everything logged around the first such steps.
+    static constexpr int Before = 6, After = 3;
+    std::optional<Test> m_again;     // that second round
+    bool m_repeating = false;
+    int m_missRun = -1, m_missPlayers = -1, m_missObjects = -1;
     bool m_cut = false;          // the stop came in the middle of an attempt
 
+    Test const& current() const { return m_repeating ? *m_again : m_suite.tests[m_index]; }
+    bool repeat();
     void to(Phase phase);
     void next();
     void beginRun();

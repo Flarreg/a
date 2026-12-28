@@ -10,6 +10,10 @@
 //                                 after postCollision, after checkCollisions, at the end of the step. 2 = player 2
 //   lb le NAME=VALUE              the same for the layer, after the buttons and at the end of the step
 //   ob UID .. / oe UID ..         the same for a watched object
+//   in WHERE UID ID NAME=VALUE    what the game keeps about an object's box and picture: around a step that went another way than the
+//                                 replica expected, for watched objects, teleport portals and everything near the players;
+//                                 in tests with `expect`, WHERE = e, for teleport portals with the other values
+//   miss P O                      first step in which players and layer / the watched objects were not as expected, -1 = none
 //   M1 DWORDS / m1 WHERE OFFSET=DWORD   all of the player's memory once, then every changed word (runs with `raw`)
 //   h SUM                         instead of all values: a checksum of them at the end of the step (runs with `sums`)
 //   each N                        … only after every Nth step
@@ -23,6 +27,8 @@
 //   anything else                 a call of one of the game's functions, see Hooks.cpp
 #include "core/Attempt.hpp"
 #include "Words.hpp"
+
+#include <unordered_map>
 
 namespace lab {
 
@@ -85,6 +91,8 @@ private:
     GJBaseGameLayer* m_layer = nullptr;
     std::vector<GameObject*> m_watched;
     std::vector<Track<ObjectWords>> m_objectTracks;
+    std::unordered_map<GameObject*, Track<InsideWords>> m_insides;
+    std::vector<GameObject*> m_portals;     // teleport portals
     Track<PlayerWords> m_playerTracks[2];
     Track<LayerWords> m_layerTrack;
     std::vector<std::uint32_t> m_memory[2];
@@ -106,7 +114,10 @@ private:
     bool full() const;
     void sampleLayer(char const* tag);
     void sampleObjects(char const* tag);
-    void sumStep();
+    std::uint32_t sumStep();
+    std::uint32_t sumWatched();
+    void sampleInsides(char const* where);
+    void window(int step);
     void sumBlocks();
     void sampleMemory(char const* where, PlayerObject* player, int who);
 };

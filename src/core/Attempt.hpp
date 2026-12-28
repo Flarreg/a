@@ -13,6 +13,7 @@ class Attempt {
     int m_death = -1;      // step of the first death
     bool m_finished = false;
     bool m_onCourse = false;
+    int m_missed[2] = { -1, -1 };     // first step with another checksum than expected: players and layer, watched objects
 
 public:
     static constexpr int AfterStop = 3;     // steps still logged after a caught death
@@ -37,6 +38,16 @@ public:
         if (m_run && m_run->check && m_run->check->step == m_step) m_onCourse = std::abs(x - std::bit_cast<float>(m_run->check->x)) < 0.01f;
     }
     bool failed() const { return m_run && m_run->check && !m_onCourse; }
+
+    // The two checksums at the end of a step
+    void saw(std::uint32_t players, std::uint32_t objects) {
+        if (!m_run || m_step < 0 || static_cast<std::size_t>(m_step) >= m_run->expect.size()) return;
+        std::uint32_t const want = m_run->expect[static_cast<std::size_t>(m_step)];
+        if (m_missed[0] < 0 && (players & 0xffff) != want >> 16) m_missed[0] = m_step;
+        if (m_missed[1] < 0 && (objects & 0xffff) != (want & 0xffff)) m_missed[1] = m_step;
+    }
+    int missedPlayers() const { return m_missed[0]; }
+    int missedObjects() const { return m_missed[1]; }
 
     // Asked between frames, so the last frame always runs all of its steps.
     bool over() const {

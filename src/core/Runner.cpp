@@ -2,6 +2,8 @@
 
 #include <matjson.hpp>
 
+#include <algorithm>
+
 namespace lab {
 
 std::string Progress::toJson() const {
@@ -35,7 +37,7 @@ void Runner::start(Suite suite, Progress progress) {
     m_progress = std::move(progress);
     m_progress.running.clear();
     m_index = 0;
-    m_stop = m_cut = false;
+    m_stop = m_cut = m_repeating = false;
     to(Phase::Next);
 }
 
@@ -61,12 +63,13 @@ void Runner::next() {
     m_game.saveProgress(m_progress.toJson());
     m_run = 0;
     m_result = "ok";
+    m_missRun = -1;
     to(test.special.empty() ? Phase::Loading : Phase::Special);
     if (m_phase == Phase::Loading && !m_game.enter(test, m_result)) endTest();
 }
 
 void Runner::beginRun() {
-    auto const& test = m_suite.tests[m_index];
+    auto const& test = current();
     // The heading is on disk before the attempt starts, so a crash shows which attempt it was.
     double const loaded = m_game.clock() - m_since;
     m_began = m_game.clock();
@@ -80,8 +83,17 @@ void Runner::beginRun() {
 }
 
 void Runner::endRun(char const* note) {
-    auto const& test = m_suite.tests[m_index];
+    auto const& test = current();
     auto text = m_game.takeLog();
+    auto const& attempt = m_game.attempt();
+    if (!m_repeating && !attempt.run().expect.empty()) {
+        text += "miss " + std::to_string(attempt.missedPlayers()) + ' ' + std::to_string(attempt.missedObjects()) + '\n';
+        if (m_missRun < 0 && (attempt.missedPlayers() >= 0 || attempt.missedObjects() >= 0)) {
+            m_missRun = static_cast<int>(m_run);
+            m_missPlayers = attempt.missedPlayers();
+            m_missObjects = attempt.missedObjects();
+        }
+    }
     text += "took " + std::to_string(m_game.clock() - m_began) + '\n';
     text += "end ";
     text += note;
@@ -98,7 +110,43 @@ void Runner::endRun(char const* note) {
     }
 }
 
+// Its log goes to a file of its own, ID-why.
+bool Runner::repeat() {
+    if (m_repeating || m_missRun < 0 || m_stop || m_result != "ok") return false;
+    auto const& test = m_suite.tests[m_index];
+    // The test itself is done, whatever happens now.
+    m_progress.done[test.id] = m_result;
+    m_progress.running.clear();
+    m_game.saveProgress(m_progress.toJson());
+    m_again = test;
+    m_again->id += "-why";
+    m_again->blocks = 0;
+    m_again->runs.resize(static_cast<std::size_t>(m_missRun) + 1);
+    for (auto& run : m_again->runs) {
+        run.expect.clear();
+        run.show = { { -9, -9 } };          // the attempts before it only have to happen
+        run.check.reset();
+    }
+    auto& run = m_again->runs.back();
+    run.show.clear();
+    for (int const k : { m_missPlayers, m_missObjects }) if (k >= 0) run.show.push_back({ k - Before, k + After });
+    int const first = m_missPlayers >= 0 ? m_missPlayers : m_missObjects;
+    run.rawFrom = first - 1;
+    run.rawTo = first + 1;
+    run.end = std::min(run.end, std::max(m_missPlayers, m_missObjects) + After);
+    m_missRun = -1;
+    m_run = 0;
+    m_repeating = true;
+    std::string error;
+    if (m_game.enter(*m_again, error)) { to(Phase::Loading); return true; }
+    m_repeating = false;
+    return false;
+}
+
 void Runner::endTest() {
+    if (m_repeating) m_result = m_progress.done[m_suite.tests[m_index].id];
+    else if (repeat()) return;
+    m_repeating = false;
     m_progress.done[m_suite.tests[m_index].id] = m_result;
     m_progress.running.clear();
     ++m_index;
@@ -122,7 +170,7 @@ void Runner::frame() {
             if (m_game.playing()) beginRun();
             else if (m_game.clock() - m_since > LoadLimit) {
                 m_result = "level did not start";
-                m_run = m_suite.tests[m_index].runs.size();
+                m_run = current().runs.size();
                 m_game.leave();
                 to(Phase::Leaving);
             }
@@ -150,7 +198,7 @@ void Runner::frame() {
         case Phase::Leaving:
             m_game.frame(1.f / 20);     // menus and fades may go faster than real time
             if (m_game.idle()) {
-                auto const& test = m_suite.tests[m_index];
+                auto const& test = current();
                 if (m_cut) off(true);           // stopped halfway: this test runs again next time
                 else if (m_run >= test.runs.size()) endTest();
                 else if (m_stop) off(true);

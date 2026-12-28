@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace lab {
@@ -49,6 +50,10 @@ struct Run {
     std::vector<Write> writes;
     std::vector<FrameTime> frames;
     std::vector<DeltaCall> delta;
+    // What the replica expects: for every step the lower halves of two checksums, players and layer << 16 | watched objects.
+    std::vector<std::uint32_t> expect;
+    // If not empty: everything is logged in these steps and nothing in the others. A test that did not go as expected is played again this way.
+    std::vector<std::pair<int, int>> show;
 };
 
 // Ends: only the values at the end of every step. Sums: a checksum of them, and the values themselves every `every` steps.

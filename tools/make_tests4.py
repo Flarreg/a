@@ -6,8 +6,11 @@
 F-*  random levels that were in no earlier list
 R-*  teleport portals that a Rotate or a Scale changes before or while the player is near (exit of a 747 turned twice? offset of the box settled when?)
 P-*  six levels in which the box of the first teleport portal lies 1.2 times as far off its middle: with parts taken out, to see which part does it
-E4-* what is still different, every object at every step"""
-import json, os, random, sys
+E4-* what is still different, every object at every step
+
+Needs mod 0.3.0: every first attempt carries the replica's checksums ("expect"), and the mod plays a test again, with everything logged, where
+the game went another way. The replica's build is the one in /home/claude/replica (its commit is in the list as "replica")."""
+import json, os, random, re, subprocess, sys, tempfile
 
 SECOND, THIRD, RANDOM = '/home/claude/results2/run/tests.json', '/home/claude/results3/raw/tests.json', '/home/claude/lab2'
 TESTS = []
@@ -54,7 +57,7 @@ def portal(third):
         run = {**t['runs'][0], 'end': end}
         def without(tag, keep, head=head, run=run, order=None):
             chosen = [o for i, o in enumerate(objects) if i == me or keep(i, o)] if order is None else order
-            add(f'P-{id}-{tag}', f'Random level m-{id} with parts taken out', ';'.join([head] + chosen) + ';', [run], watch=t.get('watch'))
+            add(f'P-{id}-{tag}', f'Random level m-{id} with parts taken out', ';'.join([head] + chosen) + ';', [run], every=1, **({'watch': t['watch']} if t.get('watch') else {}))
         without('all', lambda i, o: True)
         n = len(objects)
         for c in range(12): without(f'cut{c}', lambda i, o: not n * c // 12 <= i < n * (c + 1) // 12)
@@ -71,6 +74,26 @@ def portal(third):
         without('60fps', lambda i, o: True, run={**run, 'fps': 60})
 
 
+def expected(tests):
+    """What the replica says before the game has played: for every step the lower halves of both checksums"""
+    replica = '/home/claude/replica'
+    with tempfile.TemporaryDirectory() as folder:
+        json.dump({'format': 1, 'suite': 3, 'tests': tests}, open(folder + '/tests.json', 'w'))
+        subprocess.run([sys.executable, replica + '/tools/run_tests.py', folder + '/tests.json', folder + '/out'], env={**os.environ, 'REPLICA_EXPECT': '1'}, check=True, stderr=subprocess.DEVNULL)
+        for t in tests:
+            sums, now = {}, None
+            path = f"{folder}/out/{re.sub(r'[^A-Za-z0-9.-]', '_', t['id'])}.txt"
+            if not os.path.exists(path): continue
+            for line in open(path):
+                if line.startswith('run '): now = sums.setdefault(line[4:-1], [[], []])
+                elif line.startswith('h '): now[0].append(line[6:10])
+                elif line.startswith('hw '): now[1].append(line[7:11])
+            for r in t['runs'][:2 if t['id'].startswith('W4-') else 1]:
+                a, b = sums[r['n']]
+                assert len(a) == len(b), t['id']
+                r['expect'] = ''.join(x + y for x, y in zip(a, b))
+
+
 def main(out):
     second = {t['id']: t for t in json.load(open(SECOND))['tests'] if t.get('id')}
     third = {t['id']: t for t in json.load(open(THIRD))['tests'] if t.get('id')}
@@ -81,6 +104,8 @@ def main(out):
             + 'X-m-916 X-s-1003 X-m-3844 X-m-2319 X-m-959 X-m-3424 X-m-5176 X-m-1900 X-m-2265'.split():
         t = third.get(id) or second[id]
         TESTS.append({**t, 'id': 'E4-' + id, 'every': 1, 'runs': t['runs'][:1]})
+    # The attempt after a win: what does the game keep?
+    for id in 'X-d-77 X-m-1937 X-m-3990 X-m-4964 X-m-749 X-s-2155 X-s-3051 X-s-3275'.split(): TESTS.append({**second[id], 'id': 'W4-' + id, 'every': 1})
     r = random.Random(4)
     for source, kinds in (('rand', dict(m=800, s=250, t=150)), ('rand2', dict(v=100, d=80, j=50))):
         all_ = json.load(open(f'{RANDOM}/{source}/all.json'))['tests']
@@ -88,7 +113,11 @@ def main(out):
             fresh = [t for t in all_ if t['id'].startswith(kind + '-') and 'X-' + t['id'] not in second and 'Y-' + t['id'] not in third]
             for t in sorted(r.sample(fresh, min(count, len(fresh))), key=lambda t: int(t['id'].split('-')[1])):
                 TESTS.append({**t, 'id': 'F-' + t['id'], 'runs': t['runs'] if r.random() < 0.15 else t['runs'][:1]})
-    json.dump({'format': 1, 'suite': 3, 'tests': TESTS}, open(out, 'w'), separators=(',', ':'))
+    for t in TESTS:
+        for i, run in enumerate(t.get('runs', [])): run.setdefault('tseed', 1 + i); run.setdefault('seed', 1 + i)
+    expected([t for t in TESTS if 'sums' in t.get('log', []) and t.get('each', 1) == 1])
+    commit = subprocess.run(['git', '-C', '/home/claude/replica', 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True).stdout.strip()
+    json.dump({'format': 1, 'suite': 3, 'replica': commit, 'tests': TESTS}, open(out, 'w'), separators=(',', ':'))
     print(len(TESTS), 'tests,', sum(len(t.get('runs', [])) for t in TESTS), 'attempts,', os.path.getsize(out) // 1000, 'kB')
 
 

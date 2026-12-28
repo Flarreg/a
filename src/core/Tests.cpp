@@ -127,6 +127,18 @@ Run readRun(Json const& v) {
     rows(v, "w", 4, [&](Json const& row) { r.writes.push_back(readWrite(row)); });
     rows(v, "dt", 2, [&](Json const& row) { r.frames.push_back({ whole(row[0], "dt"), number(row[1], "dt") }); });
     rows(v, "delta", 2, [&](Json const& row) { r.delta.push_back({ number(row[0], "delta"), whole(row[1], "delta") }); });
+    if (v.contains("expect")) {
+        auto const s = text(v["expect"], "expect");
+        if (s.size() % 8) fail("expect needs 8 digits for every step");
+        r.expect.reserve(s.size() / 8);
+        for (std::size_t at = 0; at < s.size(); at += 8) {
+            std::uint32_t x = 0;
+            auto const [end, error] = std::from_chars(s.data() + at, s.data() + at + 8, x, 16);
+            if (error != std::errc {} || end != s.data() + at + 8) fail("expect has a digit that is not hexadecimal");
+            r.expect.push_back(x);
+        }
+    }
+    rows(v, "show", 2, [&](Json const& row) { r.show.push_back({ whole(row[0], "show"), whole(row[1], "show") }); });
     rows(v, "keys", 3, [&](Json const& row) {
         auto const device = text(row[1], "keys");
         if (device != "key" && device != "mouse") fail("keys device is unknown: " + device);

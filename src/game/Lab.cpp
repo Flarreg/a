@@ -20,6 +20,8 @@ void Lab::begin(Mode mode, GJBaseGameLayer* layer) {
     m_from = -1;
     m_watched.clear();
     m_objectTracks.clear();
+    m_insides.clear();
+    m_portals.clear();
     for (auto& t : m_playerTracks) t.forget();
     for (auto& m : m_memory) m.clear();
     m_layerTrack.forget();
@@ -49,6 +51,10 @@ void Lab::beginTest(Test const& test, Run const& run, GJBaseGameLayer* layer) {
     m_sumEach = test.each;
     if (m_channels & Sums && m_sumEach > 1) line("each") << m_sumEach;
     if (m_blocksEvery) for (auto* object : CCArrayExt<GameObject*>(layer->m_objects)) if (object && inBlock(object)) m_blocks.push_back(object);
+    if (!run.expect.empty() || !run.show.empty()) {
+        for (auto* o : CCArrayExt<GameObject*>(layer->m_objects)) if (o && (o->m_objectID == 747 || o->m_objectID == 749 || o->m_objectID == 2902 || o->m_objectID == 2064)) m_portals.push_back(o);
+    }
+    if (!run.show.empty()) window(-1);
     if (test.watch.empty()) return;
     for (auto* object : CCArrayExt<GameObject*>(layer->m_objects)) {
         if (!object || !object->m_groups) continue;
@@ -73,6 +79,8 @@ void Lab::stop() {
     m_layer = nullptr;
     m_watched.clear();
     m_objectTracks.clear();
+    m_insides.clear();
+    m_portals.clear();
     m_blocks.clear();
     attempt.end();
 }
@@ -88,6 +96,7 @@ void Lab::sample(char const* where, PlayerObject* player) {
     std::string const tag = std::string(where) + static_cast<char>('0' + n);
     m_playerTracks[n - 1].log(log, tag, playerWords, now);
     sampleMemory(where, player, n);
+    if (!(m_channels & Long)) sampleInsides(where);
 }
 
 void Lab::sampleMemory(char const* where, PlayerObject* player, int n) {
@@ -163,7 +172,7 @@ void addAll(Sum& sum, std::array<Word, N> const& words, std::array<std::uint64_t
 
 }
 
-void Lab::sumStep() {
+std::uint32_t Lab::sumStep() {
     Sum sum;
     std::array<std::uint64_t, PlayerWords> now;
     readPlayer(m_layer->m_player1, now);
@@ -175,9 +184,47 @@ void Lab::sumStep() {
     std::array<std::uint64_t, LayerWords> layer;
     readLayer(m_layer, layer);
     addAll(sum, layerWords, layer);
-    log += "h ";
-    putHex(log, sum.done(), 8);
-    log += '\n';
+    return sum.done();
+}
+
+// Where the watched objects are and how they lie, without decoration and what the game makes itself
+std::uint32_t Lab::sumWatched() {
+    Sum sum;
+    for (auto* o : m_watched) {
+        if (!inBlock(o) || o->m_objectID == 38) continue;
+        for (auto const v : { bitsOf(o->m_positionX), bitsOf(o->m_positionY) }) sum.add(v);
+        for (float const v : { o->m_fRotationX, o->m_scaleX, o->m_scaleY }) sum.add(bitsOf(v));
+        sum.add(o->m_isGroupDisabled);
+    }
+    return sum.done();
+}
+
+void Lab::sampleInsides(char const* where) {
+    if (!testing() || (attempt.run().expect.empty() && attempt.run().show.empty())) return;
+    auto const show = [&](GameObject* o) {
+        std::array<std::uint64_t, InsideWords> now;
+        readInside(o, now);
+        m_insides[o].log(log, std::string("in ") + where + ' ' + std::to_string(uid(o)) + ' ' + std::to_string(o->m_objectID), insideWords, now);
+    };
+    for (auto* o : m_portals) show(o);
+    if (m_channels & Long) return;
+    constexpr std::size_t Most = 400;
+    for (std::size_t i = 0; i < std::min(m_watched.size(), Most); ++i) show(m_watched[i]);
+    bool const dual = m_layer->m_gameState.m_isDualMode;
+    auto const near = [&](GameObject* o, PlayerObject* p) { return std::abs(o->m_positionX - p->m_obPosition.x) < 90 && std::abs(o->m_positionY - p->m_obPosition.y) < 90; };
+    if (*where == 'b') for (auto* o : CCArrayExt<GameObject*>(m_layer->m_objects)) {
+        if (o && m_insides.size() < 2 * Most && !m_insides.contains(o) && (near(o, m_layer->m_player1) || (dual && near(o, m_layer->m_player2)))) m_insides[o];
+    }
+    std::vector<GameObject*> all;
+    for (auto const& [o, track] : m_insides) all.push_back(o);
+    std::ranges::sort(all, {}, uid);
+    for (auto* o : all) show(o);
+}
+
+// Attempts with `show` log everything in some steps and nothing in the others.
+void Lab::window(int step) {
+    bool const in = std::ranges::any_of(attempt.run().show, [&](auto const& w) { return step >= w.first && step <= w.second; });
+    m_channels = in ? Phases | Obb | Rects | Frames | Rand : Quiet;
 }
 
 void Lab::sumBlocks() {
@@ -268,6 +315,7 @@ void Lab::write(When when) {
 void Lab::frameStart(float dt) {
     if (!on()) return;
     m_frameFrom = attempt.next();
+    if (testing() && !attempt.run().show.empty()) window(attempt.next());
     if (std::exchange(pictured, false) && (logging() || logging(Frames))) log += "pic\n";
     if (testing()) {
         // The person's own keys and clicks would end up behind the inputs the game still keeps from the last frame.
@@ -320,7 +368,13 @@ void Lab::endStep() {
     if (!m_blocks.empty() && ending() && attempt.step() % m_blocksEvery == 0) sumBlocks();
     if (m_channels & Sums) {
         if (!ending()) return;
-        if (attempt.step() % m_sumEach == 0) sumStep();
+        if (attempt.step() % m_sumEach == 0) {
+            auto const players = sumStep();
+            log += "h ";
+            putHex(log, players, 8);
+            log += '\n';
+            if (testing() && !attempt.run().expect.empty()) attempt.saw(players, sumWatched());
+        }
         if (!full()) return;
         line("s") << attempt.step() << 0;
     }
@@ -328,12 +382,14 @@ void Lab::endStep() {
     if (m_layer->m_gameState.m_isDualMode) sample("e", m_layer->m_player2);
     sampleLayer("le");
     sampleObjects("oe");
+    if (m_channels & Long && !m_portals.empty()) sampleInsides("e");
 }
 
 void Lab::stepStart(float dt, bool half, bool last) {
     if (!on()) return;
     endStep();
     if (!half) attempt.onStep();
+    if (testing() && !attempt.run().show.empty()) window(attempt.step());
     if (logging() || (m_channels & Ends && ending())) {
         Line out(log, "s");
         out << attempt.step() << (half | last << 1);
