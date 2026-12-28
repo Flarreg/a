@@ -211,9 +211,9 @@ void Lab::sampleInsides(char const* where) {
     constexpr std::size_t Most = 400;
     for (std::size_t i = 0; i < std::min(m_watched.size(), Most); ++i) show(m_watched[i]);
     bool const dual = m_layer->m_gameState.m_isDualMode;
-    auto const near = [&](GameObject* o, PlayerObject* p) { return std::abs(o->m_positionX - p->m_obPosition.x) < 90 && std::abs(o->m_positionY - p->m_obPosition.y) < 90; };
+    auto const closeTo = [&](GameObject* o, PlayerObject* p) { return std::abs(o->m_positionX - p->m_obPosition.x) < 90 && std::abs(o->m_positionY - p->m_obPosition.y) < 90; };
     if (*where == 'b') for (auto* o : CCArrayExt<GameObject*>(m_layer->m_objects)) {
-        if (o && m_insides.size() < 2 * Most && !m_insides.contains(o) && (near(o, m_layer->m_player1) || (dual && near(o, m_layer->m_player2)))) m_insides[o];
+        if (o && m_insides.size() < 2 * Most && !m_insides.contains(o) && (closeTo(o, m_layer->m_player1) || (dual && closeTo(o, m_layer->m_player2)))) m_insides[o];
     }
     std::vector<GameObject*> all;
     for (auto const& [o, track] : m_insides) all.push_back(o);
