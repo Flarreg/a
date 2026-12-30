@@ -17,9 +17,11 @@
 //   cr P RET                         checkCollisions returned something else than 0
 //   die P U ID OUTER  win X Y  complete   destroyPlayer (OUTER: the object is tested as an oriented box), end animation, levelComplete
 //   tw V                             updateTimeWarp
+//   shk X Y FLOOR                    the shake's way after updateCamera, and getMinPortalY (channel shake)
 // With the channel: ph NAME ... (phases), rlv RET ... (queue), rects ... (rects), obb ... (obb), delta ..., n STEPS LENGTH*60 (frames), seeds ... (rand)
 #include "Lab.hpp"
 #include "Recorder.hpp"
+#include "Shake.hpp"
 
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/modify/GJEffectManager.hpp>
@@ -364,7 +366,14 @@ class $modify(LabLayer, GJBaseGameLayer) {
 
     void updateCamera(float dt) {
         if (Lab::get().layer() == this && phases()) Lab::get().line("ph") << "camera" << dt;
-        GJBaseGameLayer::updateCamera(dt);
+        {
+            lab::Shake::Hold const hold(this, dt);
+            GJBaseGameLayer::updateCamera(dt);
+        }
+        // Where the picture was thrown, whoever threw it
+        if (auto const& s = m_gameState; s.m_cameraShakeEnabled && Lab::get().layer() == this && Lab::get().logging(lab::Shaking)) {
+            Lab::get().line("shk") << s.m_cameraShakeOffset.x << s.m_cameraShakeOffset.y << this->getMinPortalY();
+        }
     }
 
     CCArray* staticObjectsInRect(CCRect rect, bool enabledGroups) {
@@ -409,7 +418,9 @@ class $modify(LabBox, OBB2D) {
 
 class $modify(LabPlay, PlayLayer) {
     void resetLevel() {
+        lab::Shake::attempt(this);
         PlayLayer::resetLevel();
+        lab::Shake::label(this);
         auto& lab = Lab::get();
         if (!lab.testing()) return lab::Recorder::attempt(this);
         if (lab.layer() != this) return;

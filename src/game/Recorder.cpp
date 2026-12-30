@@ -1,5 +1,6 @@
 #include "Recorder.hpp"
 #include "Session.hpp"
+#include "Shake.hpp"
 
 #include <cctype>
 
@@ -12,6 +13,8 @@ struct Attempts {
     std::string head;        // what is true for every attempt: level, words, objects
     std::string longest;
     int steps = 0;
+    std::optional<std::uint32_t> shake;     // the shake seed that was forced in it
+    std::optional<std::uint32_t> now;       // and in the one that is being recorded
 };
 
 Attempts& kept() {
@@ -26,6 +29,7 @@ void close() {
     if (int const steps = lab.attempt.next(); steps > kept().steps) {
         kept().steps = steps;
         kept().longest = std::move(lab.log);
+        kept().shake = kept().now;
     }
     lab.log.clear();
     lab.stop();
@@ -51,6 +55,7 @@ void Recorder::attempt(PlayLayer* layer) {
     close();
     if (!on() || layer->m_isPracticeMode || Session::get().active()) return;
     if (kept().head.empty()) kept().head = describeLevel(layer);
+    kept().now = Shake::seed();
     Lab::get().beginRecording(layer);
     Lab::get().afterReset();
 }
@@ -61,12 +66,15 @@ void Recorder::leave(PlayLayer* layer) {
     if (attempts.steps < 1) return;
     std::string name;
     for (char c : std::string(layer->m_level->m_levelName)) name += std::isalnum(static_cast<unsigned char>(c)) || c == '-' ? c : '_';
+    // Whoever plays it back has to know.
+    auto const mark = attempts.shake ? fmt::format(" SHAKE SEED {}", *attempts.shake) : std::string();
     auto const folder = Session::folder() / "recordings";
     (void)file::createDirectoryAll(folder);
-    auto made = file::Zip::create(folder / fmt::format("{}-{} {} steps.zip", static_cast<int>(layer->m_level->m_levelID.value()), name, attempts.steps));
+    auto made = file::Zip::create(folder / fmt::format("{}-{} {} steps{}.zip", static_cast<int>(layer->m_level->m_levelID.value()), name, attempts.steps, mark));
     if (!made) return log::warn("The recording can't be saved: {}", made.unwrapErr());
     auto zip = std::move(made).unwrap();
-    (void)zip.add("recording.txt", attempts.head + attempts.longest);
+    auto const needs = attempts.shake ? fmt::format("NEEDS FORCED SHAKE SEED {} (Physics Lab mod, not vanilla GD)\n", *attempts.shake) : std::string();
+    (void)zip.add("recording.txt", needs + attempts.head + attempts.longest);
     // The level itself, as the game stores it
     (void)zip.add("level.txt", std::string(layer->m_level->m_levelString));
 }

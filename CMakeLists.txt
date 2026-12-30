@@ -17,6 +17,7 @@ add_library(${PROJECT_NAME} SHARED
     src/game/Lab.cpp
     src/game/Recorder.cpp
     src/game/Session.cpp
+    src/game/Shake.cpp
     src/game/System.cpp
     src/game/Words.cpp
     src/ui/Cover.cpp

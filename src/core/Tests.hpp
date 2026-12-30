@@ -29,6 +29,9 @@ struct Write {
     int clockAge = 0;                       // the step clock this many steps ago
 };
 
+// What Shake triggers do in a run: the game's own random throws, none (its option Disable Shake), or a forced seed
+struct Shakes { enum Is { Free, Off, Seed } is = Free; std::uint32_t seed = 0; };
+
 struct Run {
     std::string name;
     int end = 0;
@@ -43,6 +46,7 @@ struct Run {
     // The two ways in which TPS bypasses do that. Patch: the 1/240 and the 4.0 in the game's code become 1/tps and tps/60.
     // Call: getModifiedDelta is replaced by float32 math, and the game is updated once for every step.
     Way way = Way::Patch;
+    std::optional<Shakes> shake;            // nothing: the game's own option decides
     std::optional<Check> check;
     std::vector<Input> inputs;
     std::vector<Queued> queue;
@@ -57,7 +61,7 @@ struct Run {
 };
 
 // Ends: only the values at the end of every step. Sums: a checksum of them, and the values themselves every `every` steps.
-enum Channel : unsigned { Phases = 1, Obb = 2, Rects = 4, Queue = 8, Frames = 16, Rand = 32, Quiet = 64, Ends = 128, Sums = 256, Vary = 512, Long = Ends | Sums };
+enum Channel : unsigned { Phases = 1, Obb = 2, Rects = 4, Queue = 8, Frames = 16, Rand = 32, Quiet = 64, Ends = 128, Sums = 256, Vary = 512, Shaking = 1024, Long = Ends | Sums };
 
 struct Test {
     std::string id, card, title, level, special;

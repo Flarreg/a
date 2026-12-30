@@ -92,6 +92,17 @@ Run readRun(Json const& v) {
     if (v.contains("from")) r.from = whole(v["from"], "from");
     if (v.contains("seed")) r.seed = static_cast<std::uint32_t>(number(v["seed"], "seed"));
     if (v.contains("tseed")) r.triggerSeed = static_cast<std::uint32_t>(number(v["tseed"], "tseed"));
+    if (v.contains("shake")) {
+        auto const& shake = v["shake"];
+        if (shake.isNumber()) {
+            double const seed = number(shake, "shake");
+            if (seed < 0 || seed > 4294967295.0 || seed != static_cast<double>(static_cast<std::uint32_t>(seed))) fail("shake is no seed");
+            r.shake = Shakes { Shakes::Seed, static_cast<std::uint32_t>(seed) };
+        }
+        else if (auto const word = text(shake, "shake"); word == "off") r.shake = Shakes { Shakes::Off };
+        else if (word == "free") r.shake = Shakes {};
+        else fail("shake is unknown: " + word);
+    }
     if (v.contains("tps")) {
         r.tps = number(v["tps"], "tps");
         if (r.tps < 1 || r.tps > 100000) fail("tps is out of range");
@@ -161,6 +172,7 @@ unsigned readChannels(Json const& list) {
         else if (s == "ends") out |= Ends;
         else if (s == "sums") out |= Sums;
         else if (s == "vary") out |= Vary;
+        else if (s == "shake") out |= Shaking;
         else fail("log channel is unknown: " + s);
     }
     return out;

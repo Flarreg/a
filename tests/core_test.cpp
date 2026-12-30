@@ -2,6 +2,7 @@
 #include "core/Bits.hpp"
 #include "core/CodeScan.hpp"
 #include "core/Runner.hpp"
+#include "core/ShakeSeed.hpp"
 #include "core/Track.hpp"
 
 #include <algorithm>
@@ -183,6 +184,40 @@ int main(int argc, char** argv) {
         CHECK(wrong(R"({"id":"Q","card":"c","title":"t","level":"l","runs":[{"n":"r","end":5,"tps":240,"way":"hope"}]})") == "test Q: way is unknown: hope");
         CHECK(wrong(R"({"id":"Q","card":"c","title":"t","level":"l","blocks":0,"runs":[{"n":"r","end":5}]})") == "test Q: blocks needs a number of steps");
         CHECK(wrong(R"({"id":"Q","card":"c","title":"t","level":"l","every":0,"runs":[{"n":"r","end":5}]})") == "test Q: every needs a number of steps");
+    }
+    {   // what Shake triggers do in a run
+        auto s = suite(R"({"id":"A","card":"C1","title":"t","level":"l","log":["shake"],"runs":[{"n":"r","end":5},{"n":"a","end":5,"shake":4294967295},{"n":"b","end":5,"shake":"off"},{"n":"c","end":5,"shake":"free"},{"n":"d","end":5,"shake":0}]})");
+        auto const& t = s.tests.at(0);
+        CHECK(t.log == Shaking && !t.runs[0].shake);
+        CHECK(t.runs[1].shake->is == Shakes::Seed && t.runs[1].shake->seed == 4294967295u);
+        CHECK(t.runs[2].shake->is == Shakes::Off && t.runs[3].shake->is == Shakes::Free);
+        CHECK(t.runs[4].shake->is == Shakes::Seed && t.runs[4].shake->seed == 0u);
+        CHECK(wrong(R"({"id":"Q","card":"c","title":"t","level":"l","runs":[{"n":"r","end":5,"shake":-1}]})") == "test Q: shake is no seed");
+        CHECK(wrong(R"({"id":"Q","card":"c","title":"t","level":"l","runs":[{"n":"r","end":5,"shake":1.5}]})") == "test Q: shake is no seed");
+        CHECK(wrong(R"({"id":"Q","card":"c","title":"t","level":"l","runs":[{"n":"r","end":5,"shake":"no"}]})") == "test Q: shake is unknown: no");
+    }
+    {   // the forced throws: the numbers the replica makes (tests/shake_numbers.txt is written by its own code)
+        std::ifstream numbers("tests/shake_numbers.txt");
+        unsigned seed = 0, x = 0, y = 0; int count = 0, seen = 0;
+        while (numbers >> seed >> count >> std::hex >> x >> y >> std::dec) {
+            auto const way = shake::thrown(seed, count);
+            CHECK(std::bit_cast<unsigned>(way.x) == x && std::bit_cast<unsigned>(way.y) == y);
+            ++seen;
+        }
+        CHECK(seen == 4000);
+    }
+    {   // when they come: at once, then after every interval, and again at once for a new Shake; nothing happens in no time
+        shake::Clock clock;
+        CHECK(clock.due(0.f, 0.f) == -1);
+        CHECK(clock.due(.25f, .02f) == 0 && clock.due(0.f, .02f) == -1);
+        int steps = 1;
+        while (clock.due(.25f, .02f) < 0) ++steps;
+        CHECK(steps == 5);                                      // 5/240 is the first time above 0.02
+        clock.started();
+        CHECK(clock.due(.25f, .02f) == 2);
+        CHECK(clock.due(.25f, 0.f) == 3 && clock.due(.25f, 0.f) == 4);
+        clock.reset();
+        CHECK(clock.due(.25f, 1.f) == 0);
     }
     std::string const two = R"({"id":"A","card":"C1","title":"t","level":"l","runs":[{"n":"a1","end":30},{"n":"a2","end":30},{"n":"a3","end":30,"reload":1}]},
         {"id":"S","card":"D","title":"t","special":"x","runs":[]},{"id":"B","card":"C2","title":"t","level":"l","runs":[{"n":"b1","end":30}]})";
